@@ -33,7 +33,7 @@ class Commander {
     if (this.tm.out || W.over) return;
     this.t -= dt; if (this.t > 0) return;
     this.t = this.L.think * W.rng.range(.85, 1.15);
-    this.watch(); this.economy(); this.placeReady(); this.recruit(); this.defend(); this.attack(); this.powers(); this.upkeep();
+    this.watch(); this.economy(); this.placeReady(); this.recruit(); this.defend(); this.attack(); this.dodge(); this.powers(); this.upkeep();
   }
 
   /* remember what the opponent fields, to pick counters */
@@ -138,12 +138,19 @@ class Commander {
 
   recruit() {
     const m = this.foeMix, need = this.wants(), saving = need && ['refinery', 'factory', 'barracks', 'hq'].includes(need) && this.tm.credits < 900;
-    if (saving && this.army().length > 4) return; const make = (b, w) => enqueue(this.team, kindOf(this.team, this.draw(w)), b);
+    if (saving && this.army().length > 4 || W.time > 120 && !this.haulers() && this.tm.credits < 2500 && this.army().length > 2) return; /* without collectors every coin goes into getting one */ const make = (b, w) => enqueue(this.team, kindOf(this.team, this.draw(w)), b), rot = this.tm.fac === 'rot';
     for (const b of makers(this.team, 'infantry')) if (b.q.length < 2 && this.tm.credits > 300 + b.q.length * 300)
-      make(b, { swordsman: 1.4 + m.flesh * .5, rifleman: 1.5 + m.flesh * .8, trooper: owns(this.team, 'factory') ? 1 + m.heavy * 2.2 + m.light * .8 : 0 });
+      make(b, rot ? { swordsman: 1.5 + m.flesh * .6 + m.plate * .3, rifleman: 1.3 + m.flesh * .6 + m.plate * .4, trooper: owns(this.team, 'factory') ? 1 + m.heavy * 1.3 + m.light : 0 } : { swordsman: 1.4 + m.flesh * .5, rifleman: 1.5 + m.flesh * .8, trooper: owns(this.team, 'factory') ? 1 + m.heavy * 2.2 + m.light * .8 : 0 });
     const late = W.time > 260 || this.tm.credits > 3500;
     for (const b of makers(this.team, 'vehicles')) if (b.q.length < 2 && this.tm.credits > 500 + b.q.length * 500)
-      make(b, { bike: 1.2 + m.flesh * .7, tank: 2 + m.light + m.heavy * .8, mech: late ? 1.1 + m.flesh * .3 : 0 });
+      make(b, rot ? { bike: 1.4 + m.flesh * .6 + m.light * .4, tank: 1.5 + m.light * .5 + m.heavy * 2.2, mech: late ? .8 + m.flesh * 1.3 + m.plate * .8 : 0 } : { bike: 1.2 + m.flesh * .7, tank: 2 + m.light + m.heavy * .8, mech: late ? 1.1 + m.flesh * .3 : 0 });
+  }
+  /* step out of bombs and smog, if this commander is quick enough to notice */
+  dodge() {
+    for (const c of W.calls) {
+      if (c.team === this.team || c.def.crew || this.seenCall === c.id) continue; this.seenCall = c.id; if (W.rng.next() > this.L.nerve) continue;
+      for (const u of this.army()) if (hyp(u.x - c.x, u.z - c.z) < c.def.r + .6 && !u.leap) { const a = Exact.atan2(u.x - c.x, u.z - c.z + .01), p = nearestPass(c.x + Exact.sin(a) * (c.def.r + 1.6), c.z + Exact.cos(a) * (c.def.r + 1.6), PASS[u.def.cls], 3); if (p) setOrder(u, { type: 'move', x: p.x, z: p.z }); }
+    }
   }
   /* stratagems: bombs on a crowd worth hitting, soldiers where a fight is going on */
   powers() {

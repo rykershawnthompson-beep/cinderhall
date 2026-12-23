@@ -36,6 +36,8 @@ const CURSORS = (() => {
 })();
 
 const CALL_ICON = {
+  unearth: `<path d='M3 32c4-7 9-9 17-9s13 2 17 9z' fill='#6b4f3c'/><path d='M12 27c-2-8 0-12 2-17l3 8 3-13 3 13 3-8c2 5 4 9 2 17z' fill='currentColor'/><path d='M8 36l6-5M20 37v-6M32 36l-6-5' fill='none'/>`,
+  smog: `<path d='M9 29a7 7 0 0 1 1-13 9 9 0 0 1 17-3 8 8 0 0 1 5 15z' fill='#a9b33f'/><circle cx='15' cy='21' r='3.2' fill='currentColor'/><circle cx='25' cy='21' r='3.2' fill='currentColor'/><path d='M17 28v4M20 28v5M23 28v4' fill='none'/>`,
   drop: `<path d='M4 17C4 8 12 4 20 4s16 4 16 13l-8-3-8 3-8-3z' fill='currentColor'/><path d='M5 18l13 13M35 18L22 31M20 18v12' fill='none'/><path d='M15 29h10v8H15z' fill='#ffcf7a'/>`,
   strike: `<path d='M15 12h10v13l-5 10-5-10z' fill='#ffcf7a'/><path d='M13 4h14l-3 8h-8z' fill='currentColor'/><path d='M4 34l5-4M36 34l-5-4M20 36v2' fill='none'/>`,
 };
@@ -50,10 +52,21 @@ const UI = {
     this.bindField(); this.bindMini(); this.bindBar(); this.bindKeys(); this.buildCards();
   },
   reset() {
-    this.sel = []; this.groups = {}; this.mode = this.placing = this.drag = null; this.from = {}; this.crewKey = ''; this.pings = []; this.alarms = {}; this.last = null; this.shown = W.teams[ME].credits; $('wire').textContent = ''; this.buildCalls();
-    this.base.width = this.base.height = this.fogC.width = this.fogC.height = W.N; this.baseT = this.mapT = 0; this.setTab('works'); this.showSel(); this.setHint();
+    this.watch(false); this.sel = []; this.groups = {}; this.mode = this.placing = this.drag = null; this.from = {}; this.crewKey = ''; this.pings = []; this.alarms = {}; this.last = null; this.shown = W.teams[ME].credits; $('wire').textContent = ''; this.buildCalls();
+    const F = FACTIONS[W.teams[ME].fac]; for (const b of document.querySelectorAll('#tabs button')) b.firstChild.nodeValue = F.labels[b.dataset.tab]; this.base.width = this.base.height = this.fogC.width = this.fogC.height = W.N; this.baseT = this.mapT = 0; this.setTab('works'); this.showSel(); this.setHint();
     $('roster').innerHTML = W.teams.map(t => `<li id="ro${t.id}" style="--c:${TEAMS[t.id].ui}">${t.id === ME ? 'You' : esc(Game.who(t.id, true))}</li>`).join('');
   },
+
+  /* ---------- watching after a defeat ---------- */
+  watch(on) {
+    this.watching = on; document.body.classList.toggle('watch', on); $('watch').hidden = !on; if (!on) return; this.setMode(null); this.sel = []; this.showSel();
+    $('watchText').textContent = `Your last building fell after ${fmtTime(W.teams[ME].outAt)}. The others fight on, and you can see the whole map.`;
+    $('standings').innerHTML = W.teams.map(t => t.id === ME ? '' : `<li style="--c:${TEAMS[t.id].ui}"><button type="button" data-t="${t.id}" title="Show their base"><b>${esc(Game.who(t.id))}</b><span></span></button></li>`).join(''); this.syncBar(true);
+  },
+  standings() {
+    for (const b of $('standings').querySelectorAll('button')) { const t = W.teams[+b.dataset.t], n = L => L.reduce((s, e) => s + (e.team === t.id && !e.dead), 0), u = n(W.units), h = n(W.blds); b.disabled = t.out; b.lastChild.textContent = t.out ? `Destroyed after ${fmtTime(t.outAt)}` : `${u} ${u === 1 ? 'unit' : 'units'}, ${h} ${h === 1 ? 'building' : 'buildings'}, ${Math.floor(t.credits).toLocaleString('en')} credits`; }
+  },
+  visit(team) { const L = W.blds.filter(b => b.team === team && !b.dead), b = L.find(q => q.def.role === 'hq') || L[0]; if (b) this.look(b.x, b.z); },
 
   /* ---------- picking ---------- */
   nd(x, y) { return [x / R.w * 2 - 1, 1 - y / R.h * 2]; },
@@ -248,7 +261,7 @@ const UI = {
   bindBar() {
     for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { this.setTab(b.dataset.tab); Sound.ui('click'); };
     $('bRepair').onclick = () => { this.setMode(this.mode === 'repair' ? null : 'repair'); Sound.ui('click'); }; $('bSell').onclick = () => { this.setMode(this.mode === 'sell' ? null : 'sell'); Sound.ui('click'); };
-    $('bar').addEventListener('contextmenu', e => e.preventDefault());
+    $('bar').addEventListener('contextmenu', e => e.preventDefault()); $('standings').onclick = e => { const b = e.target.closest('button'); if (b) { this.visit(+b.dataset.t); Sound.ui('click'); } };
     $('crew').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || this.paused) return; const id = +b.dataset.m, m = this.maker(id); if (this.from[this.tab] === id && m && !m.camp && id > 0) this.look(m.x, m.z); this.pickMaker(id); Sound.ui('click'); });
     $('calls').addEventListener('click', e => { const b = e.target.closest('button'); if (b) this.call(b.dataset.call); });
     $('sel').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.act) this.act(b.dataset.act); else if (b.dataset.t) this.select(this.sel.filter(u => u.type === b.dataset.t)); });
@@ -303,10 +316,10 @@ const UI = {
     if (d.bld) { const m = [...A, ...L].find(q => q.ready === t); if (m) { const off = this.placing === t && this.placeFrom === m.id; this.from[tab] = m.id; this.setMode(null); if (!off) { this.placing = t; this.placeFrom = m.id; } this.setHint(); Sound.ui('click'); this.syncBar(true); return; } }
     const why = A.map(m => canEnqueue(ME, t, m)); let to = A.filter((m, i) => why[i] === 'ok'); if (!to.length && d.bld) to = L.filter(m => canEnqueue(ME, t, m) === 'ok').slice(0, 1); // a free crane takes the order when the picked site is busy
     if (to.length) { for (const m of to) issue(['make', t, n, m.id]); if (d.bld) this.from[tab] = to[0].id; Sound.ui('click'); }
-    else { const r = why[0] || 'none', w = L.find(m => m.ready); Sound.ui('deny'); this.say({ locked: 'Needs ' + this.names(missing(ME, t)), busy: w ? `Place the ${DEFS[w.ready].name} first` : L.length > 1 ? 'Every building site is busy' : 'Already building something. A crane lets you build two at once', max: 'You already have a headquarters', full: 'That queue is full', none: 'You have nowhere to build that' }[r], 'bad', 1.5); } this.syncBar(true);
+    else { const r = why[0] || 'none', w = L.find(m => m.ready); Sound.ui('deny'); this.say({ locked: 'Needs ' + this.names(missing(ME, t)), busy: w ? `Place the ${DEFS[w.ready].name} first` : L.length > 1 ? 'Every building site is busy' : `Already building something. ${DEFS[kindOf(ME, 'crane')].name}: build one, and two things go up at once`, max: `You already have a ${DEFS[kindOf(ME, 'hq')].name}`, full: 'That queue is full', none: 'You have nowhere to build that' }[r], 'bad', 1.5); } this.syncBar(true);
   },
   syncBar(force) {
-    const tm = W.teams[ME], now = performance.now(); if (!force && now - this.hud < 90) return; this.hud = now;
+    const tm = W.teams[ME], now = performance.now(); if (!force && now - this.hud < 90) return; this.hud = now; if (this.watching) { this.standings(); $('clock').textContent = fmtTime(W.time); if (this.sel.length) this.syncSel(); return; }
     if (this.placing) { const m = this.maker(this.placeFrom); if (!m || m.dead || m.ready !== this.placing) { this.placing = null; this.setHint(); } }
     this.syncCrew(); this.syncCalls(); const crew = this.crew(), at = this.at(), look = this.tab === 'works' ? [...at, ...crew.filter(m => !at.includes(m))] : at;
     for (const t of this.kinds()) {
@@ -314,7 +327,7 @@ const UI = {
       c.classList.toggle('lock', lock); c.classList.toggle('ready', ready); c.classList.toggle('wait', !!head && tm.broke > W.time - .3); c.querySelector('.pic').style.setProperty('--p', head ? head.done : n ? 0 : 1); c.querySelector('.cnt').textContent = d.unit && n ? n : ''; const s = c.querySelector('.state'); s.hidden = !ready; if (ready) s.textContent = this.placing === t ? 'Placing' : 'Click to place';
     }
     for (const b of document.querySelectorAll('#tabs button')) { const L = makers(ME, b.dataset.tab), done = L.some(m => m.ready); b.classList.toggle('busy', !done && L.some(m => m.q.length)); b.classList.toggle('ready', done); }
-    $('money').classList.toggle('low', tm.broke > W.time - .5); $('clock').textContent = fmtTime(W.time); if (tm.broke > W.time - .2) this.alarm('broke', 'Not enough credits. Production is waiting', 'bad', 20);
+    $('money').classList.toggle('low', tm.broke > W.time - .5); $('clock').textContent = fmtTime(W.time); if (tm.broke > W.time - .2) this.alarm('broke', FACTIONS[tm.fac].broke, 'bad', 20);
     if (this.sel.length) this.syncSel();
   },
   money(dt) { const c = W.teams[ME].credits; this.shown = Math.abs(c - this.shown) < 2 ? c : lerp(this.shown, c, 1 - Math.exp(-dt * 9)); const s = String(Math.min(999999, Math.floor(this.shown + .01))).padStart(6, '0'); if (s === this.odoS) return; this.odoS = s; [...$('odo').children].forEach((e, i) => { e.firstChild.style.transform = `translateY(${-30 * s[i]}px)`; }); },
@@ -339,11 +352,11 @@ const UI = {
   say(text, kind = '', gap = 0) { if (gap) { const n = performance.now(); if (this.sayL === text && n - this.sayT < gap * 1000) return; this.sayL = text; this.sayT = n; } const li = document.createElement('li'); li.textContent = text; if (kind) li.className = kind; const w = $('wire'); w.append(li); while (w.children.length > 5) w.firstChild.remove(); setTimeout(() => li.remove(), 7000); },
   alarm(key, text, kind, gap, pos, snd) { if ((this.alarms[key] ?? -999) > W.time - gap) return; this.alarms[key] = W.time; this.say(text, kind); if (snd) Sound.ui(snd, .6); if (pos) this.last = { ...pos, time: W.time, hot: kind === 'bad' }; },
   hooks: {
-    underAttack(t, by) { if (t.team !== ME) return; const p = { x: t.x, z: t.z }; if (t.bld) UI.alarm('base', 'Your base is under attack', 'bad', 14, p, 'alarm'); else if (t.def.harvest) UI.alarm('dig', 'A coal collector is under attack', 'bad', 14, p, 'alarm'); else UI.alarm('army', 'Your troops are engaged', 'bad', 25, p, 'telegraph'); },
+    underAttack(t, by) { if (t.team !== ME) return; const p = { x: t.x, z: t.z }; if (t.bld) UI.alarm('base', 'Your base is under attack', 'bad', 14, p, 'alarm'); else if (t.def.harvest) UI.alarm('dig', `A ${t.def.name} is under attack`, 'bad', 14, p, 'alarm'); else UI.alarm('army', 'Your troops are engaged', 'bad', 25, p, 'telegraph'); },
     ready(u) { if (u.team === ME) UI.alarm('r' + u.type, u.def.name + ' ready', 'good', 2.5, { x: u.x, z: u.z }, 'ready'); },
     structureReady(team, type, m) { if (team !== ME) return; UI.say(`${DEFS[type].name} is ready. Click it in the sidebar to place it`, 'good'); Sound.ui('ready', .7); UI.syncBar(true); }, // it waits there: nothing jumps onto the mouse
-    called(c) { GameFX.called(c); if (c.team === ME || !R.lit(c.x, c.z)) return; const near = [...W.units, ...W.blds].some(e => e.team === ME && hyp(e.x - c.x, e.z - c.z) < c.def.r + 3); if (near || !c.def.crew) UI.alarm('call' + c.k, c.def.warn, 'bad', 3, { x: c.x, z: c.z }, near ? 'alarm' : 'telegraph'); },
-    eliminated(team) { const li = $('ro' + team); if (li) li.classList.add('out'); if (team !== ME) { UI.say(Game.who(team) + ' has been destroyed', 'good'); Sound.ui('telegraph', 1); } else if (Net.match) Game.fallen(); },
+    called(c) { GameFX.called(c); if (UI.watching) { UI.say(`${Game.who(c.team)}: ${c.def.name}`); UI.last = { x: c.x, z: c.z, time: W.time, hot: true }; return; } if (c.team === ME || !R.lit(c.x, c.z)) return; const near = [...W.units, ...W.blds].some(e => e.team === ME && hyp(e.x - c.x, e.z - c.z) < c.def.r + 3); if (near || !c.def.crew) UI.alarm('call' + c.k, c.def.warn, 'bad', 3, { x: c.x, z: c.z }, near ? 'alarm' : 'telegraph'); },
+    eliminated(team) { const li = $('ro' + team); if (li) li.classList.add('out'); if (team !== ME) { UI.say(Game.who(team) + ' has been destroyed', 'good'); Sound.ui('telegraph', 1); } else Game.fallen(); },
     over(o) { setTimeout(() => { if (W.over === o) Game.finish(o); }, 2200); /* the battle may have been left by then */ },
   },
 

@@ -8,11 +8,11 @@
 <meta property="og:title" content="Cinderhall">
 <meta property="og:description" content="A free steampunk strategy game in your browser. Build a base, mine coal, raise an army of steam tanks and mechs, and fight the computer or up to three friends online. No account, no download.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg stroke='%230c0a08' stroke-width='2' fill='%23e0a53a'%3E%3Cpath d='M13 1h6l1 4 4-2 4 4-2 4 5 2v6l-5 1 2 4-4 4-4-2-1 5h-6l-1-5-4 2-4-4 2-4-5-1v-6l5-2-2-4 4-4 4 2z'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23162029'/%3E%3C/g%3E%3C/svg%3E">
-<script>window.BUILD = 'c7cc8abb'</script>
+<script>window.BUILD = 'de20e6e3'</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700;800&family=Holtwood+One+SC&display=swap">
-<link rel="stylesheet" href="style.css?v=c7cc8abb">
+<link rel="stylesheet" href="style.css?v=de20e6e3">
 </head>
 <body class="menu">
 
@@ -46,6 +46,12 @@
       <button role="tab" data-tab="vehicles">Vehicles<kbd>T</kbd></button>
       <button role="tab" data-tab="coal">Coal<kbd>L</kbd></button>
     </div>
+    <section id="watch" hidden>
+      <h2>Defeat</h2>
+      <p id="watchText"></p>
+      <ul id="standings"></ul>
+      <button id="bExit">Leave the battle</button>
+    </section>
     <div id="crew" role="group" aria-label="Which building makes it" hidden></div>
     <div id="cards"></div>
     <div id="tools">
@@ -58,7 +64,7 @@
 <section id="menu">
   <div id="poster">
     <h1>Cinderhall</h1>
-    <p id="lead">Coal is credits, and there is not enough to go round. Raise your works, muster your engines and pull down every rival charter on the field.</p>
+    <p id="lead">Coal is credits, and there is not enough to go round. Lead the engines of Cinderhall, or the Rotwood their smoke has poisoned, and pull down every rival on the field.</p>
   </div>
   <form id="setup" data-view="solo">
     <div id="modes"><button type="button" id="mSolo" aria-pressed="true">Against the computer</button><button type="button" id="mNet" aria-pressed="false">Online</button></div>
@@ -90,6 +96,8 @@
   <h2>Controls</h2>
   <div id="keys"></div>
   <p>Start with a Resource Refinery, then an Infantry Barracks and a Vehicle Factory. Every barracks and factory has its own queue, so two of them make twice as many units: pick one under the tabs, or click it on the field. Refineries build more Coal Collectors, and each Construction Crane puts up one more building at a time. Select a barracks or factory and right-click the ground to set where new units gather.</p>
+  <p>If you lose every coal truck and run out of money, your base slowly scrapes together enough to start again.</p>
+  <p>The Rotwood plays by the same rules under other names: the Maw is its refinery, the Brood Hollow its barracks, the Beast Den its factory and the Weaver Nest its crane. Its creatures cost a little less, move faster and heal when left alone, but they have to get close.</p>
   <button id="bHowClose">Close</button>
 </dialog>
 
@@ -110,7 +118,7 @@
   <h2 id="endTitle"></h2>
   <p id="endText"></p>
   <div class="scroll"><table id="endTable"></table></div>
-  <div class="btns"><button id="bAgain">New battle</button><button id="bSame">Same map again</button><button id="bWatch">Keep watching</button></div>
+  <div class="btns"><button id="bAgain">New battle</button><button id="bSame">Same map again</button></div>
 </dialog>
 
 <p id="boot">Lighting the boilers…</p>
@@ -118,18 +126,19 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <script>window.THREE || document.write('<script src="https://unpkg.com/three@0.149.0/build/three.min.js"><\/script>')</script>
 <script>window.THREE || (document.getElementById('boot').textContent = 'The graphics library could not be downloaded. Check your internet connection and reload.')</script>
-<script src="js/util.js?v=c7cc8abb"></script>
-<script src="js/data.js?v=c7cc8abb"></script>
-<script src="js/mapgen.js?v=c7cc8abb"></script>
-<script src="js/sim.js?v=c7cc8abb"></script>
-<script src="js/ai.js?v=c7cc8abb"></script>
-<script src="js/audio.js?v=c7cc8abb"></script>
-<script src="js/models.js?v=c7cc8abb"></script>
-<script src="js/ink.js?v=c7cc8abb"></script>
-<script src="js/render.js?v=c7cc8abb"></script>
-<script src="js/ui.js?v=c7cc8abb"></script>
-<script src="js/net.js?v=c7cc8abb"></script>
-<script src="js/open.js?v=c7cc8abb"></script>
-<script src="js/main.js?v=c7cc8abb"></script>
+<script src="js/util.js?v=de20e6e3"></script>
+<script src="js/data.js?v=de20e6e3"></script>
+<script src="js/mapgen.js?v=de20e6e3"></script>
+<script src="js/sim.js?v=de20e6e3"></script>
+<script src="js/ai.js?v=de20e6e3"></script>
+<script src="js/audio.js?v=de20e6e3"></script>
+<script src="js/models.js?v=de20e6e3"></script>
+<script src="js/ink.js?v=de20e6e3"></script>
+<script src="js/rot.js?v=de20e6e3"></script>
+<script src="js/render.js?v=de20e6e3"></script>
+<script src="js/ui.js?v=de20e6e3"></script>
+<script src="js/net.js?v=de20e6e3"></script>
+<script src="js/open.js?v=de20e6e3"></script>
+<script src="js/main.js?v=de20e6e3"></script>
 </body>
 </html>

@@ -8,6 +8,8 @@
   --head: 'Holtwood One SC', 'Rockwell Extra Bold', 'Rockwell', Georgia, serif;
   --body: 'Alegreya Sans', 'Gill Sans', 'Trebuchet MS', sans-serif;
 }
+/* leading the Rotwood: bark and lichen in place of steel and brass */
+body.rot { --iron: #1a1913; --iron2: #100f0b; --iron3: #35321f; --brass: #96a04a; --brassL: #d6de8e; --brassD: #565c26; --plate: linear-gradient(168deg, #312d20 0 18%, #221f17 18.3% 62%, #181610 62.3%); }
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
@@ -101,7 +103,7 @@ body.menu #calls { display: none; }
 
 /* ---------- menu ---------- */
 body.menu #game { grid-template-columns: minmax(0, 1fr); } body.menu #bar, body.menu #top, body.menu #wire, body.menu #sel { display: none; }
-#menu { display: none; } body.menu #menu { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 430px); overflow: auto; }
+#menu { display: none; } body.menu #menu { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(380px, 470px); overflow: auto; }
 #poster { align-self: end; padding: clamp(20px, 5vw, 64px); text-shadow: 0 0 5px #04070a, 0 0 5px #04070a, 0 0 9px #04070a, 0 2px 0 #04070a; }
 #poster h1 { margin: 0 0 12px; font: 400 clamp(38px, 6.6vw, 104px)/.95 var(--head); color: #ffd98a; text-shadow: -3px -3px 0 #04070a, 3px -3px 0 #04070a, -3px 3px 0 #04070a, 3px 3px 0 #04070a, 0 -4px 0 #04070a, 4px 0 0 #04070a, -4px 0 0 #04070a, 0 5px 0 #d2501a, 3px 6px 0 #d2501a, -3px 6px 0 #04070a, 0 10px 0 #04070a, 4px 10px 0 #04070a, -4px 9px 0 #04070a; }
 #lead { margin: 0; max-width: 34em; font-size: clamp(16px, 1.5vw, 20px); }
@@ -116,10 +118,15 @@ claude-share:not([hidden]) { display: grid; } #netNote { margin: 0 0 12px; } #na
 #invite p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 8px; } #code { font: 800 24px/1.2 var(--body, inherit); letter-spacing: .04em; color: var(--brassL); user-select: all; margin-right: auto; }
 #sides .who { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; } #sides .who > span { overflow-wrap: anywhere; } #sides .kick { min-height: 32px; padding: 2px 8px; font-size: 14px; }
 body.net .solo, body:not(.net) .net { display: none; }
-#sides .side { display: grid; grid-template-columns: 30px minmax(0, 1fr) 156px; gap: 4px 11px; align-items: center; min-height: 46px; } #sides .side + .side { border-top: 2px solid var(--edge); }
+body.watch #money, body.watch #tabs, body.watch #crew, body.watch #cards, body.watch #tools, body.watch #calls { display: none; }
+#watch { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; } #watch[hidden] { display: none; } #watch h2, #watch p { margin: 0; } #watch h2 { font: 400 26px/1.05 var(--head); color: var(--brassL); }
+#standings { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } #standings button { width: 100%; display: grid; gap: 2px; text-align: left; border-left: 6px solid var(--c); font-size: 15px; } #standings span { font-weight: 500; }
+#bExit { margin-top: auto; }
+#sides .side { display: grid; grid-template-columns: 30px minmax(0, 1fr) 118px 132px; gap: 4px 10px; align-items: center; min-height: 46px; } #sides .side + .side { border-top: 2px solid var(--edge); }
 #sides .dye, .dyes button { width: 30px; min-height: 30px; padding: 0; border: 2px solid var(--edge); background: linear-gradient(170deg, color-mix(in srgb, var(--c), #fff 30%) 0 42%, var(--c) 42.5%); box-shadow: 0 0 0 1px #d99a3566; } #sides i.dye { display: block; width: 14px; } #sides button.dye::after { content: ''; display: block; margin: 9px auto 0; width: 0; border: 5px solid transparent; border-top-color: #04070a; }
 .dyes { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; padding: 4px 0 10px; } .dyes button { width: 100%; min-height: 34px; } .dyes button:hover, #sides button.dye:hover { box-shadow: 0 0 0 2px var(--brassL); } .dyes [aria-pressed=true] { box-shadow: 0 0 0 3px var(--paper); } .dyes button:disabled { opacity: .22; }
-#sides .side #sides .side.off { opacity: .55; } #sides b { font-size: 17px; }
+#sides .side.off { opacity: .55; } #sides b { font-size: 17px; }
+@media (max-width: 520px) { #sides .side { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr); } #sides .side > b { display: none; } }
 #survey { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 14px; align-items: center; margin-bottom: 12px; } #survey p { margin: 0; } #survey strong { display: block; font-size: 19px; }
 #preview { width: 132px; height: 132px; border: 4px solid var(--brass); outline: 3px solid var(--edge); border-radius: 0; background: #0a0e14; image-rendering: auto; }
 #opts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 14px; align-items: center; } .pair { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
@@ -138,7 +145,7 @@ dialog h2 { margin: 0 0 14px; font: 400 32px/1.05 var(--head); color: var(--bras
   #game { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 268px; }
   #bar { display: grid; grid-template-columns: 128px minmax(0, 1fr); grid-template-rows: 38px 38px auto minmax(0, 1fr) auto; gap: 6px 8px; padding: 8px; border-left: 0; border-top: 5px solid var(--edge); box-shadow: inset 0 2px 0 var(--brass); }
   #radar { grid-row: 1 / 5; padding: 5px; align-self: start; } #crew { grid-column: 2; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 92px; overflow-x: auto; } #calls { width: auto; padding: 5px; right: 8px; top: 8px; } #cp span { display: none; } #calls { grid-template-columns: auto auto; align-items: center; } #callBtns button { min-width: 62px; } #money { padding: 3px 12px; } #tabs button { min-height: 36px; font-size: 14px; } kbd { display: none; } #tools { grid-column: 1; grid-row: 5; align-content: end; grid-template-columns: 1fr; } #tools button { min-height: 36px; }
-  #wire { top: 96px; right: 12px; } #wire li { font-size: 14px; }
+  #watch { grid-column: 2; grid-row: 1 / 6; } #wire { top: 96px; right: 12px; } #wire li { font-size: 14px; }
   #hint { top: 140px; width: max-content; max-width: calc(100% - 24px); } #cards { grid-column: 2; grid-row: 4 / 6; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 112px; overflow: auto hidden; } #roster { display: none; } #sel .who button { width: 60px; } #sel .who img { height: 42px; } #sel { flex-wrap: wrap; }
 }
 @media (max-height: 900px) and (min-width: 761px) { #radar { width: 206px; align-self: center; } #tip { top: 176px; } }

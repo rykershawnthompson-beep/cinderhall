@@ -10,7 +10,7 @@
    always holds every order that somebody has not confirmed yet, so a lost message repairs itself with
    the next one. What arrives comes from another person's browser and is checked before use. */
 
-const NETV = 3, TURN = 3, WINDOW = 900, LOST = 10000;                  // the room carries at most 4 KiB per player, and up to three windows can be in it at once
+const NETV = 4, TURN = 3, WINDOW = 900, LOST = 10000;                  // the room carries at most 4 KiB per player, and up to three windows can be in it at once
 const SQUAD = new Set(['move', 'hit', 'hunt', 'dig', 'back', 'stop']);  // orders that start with a list of units
 const int = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
 const cleanName = s => String(typeof s === 'string' ? s : '').replace(/[^\p{L}\p{N} '_.-]/gu, '').trim().slice(0, 16) || 'Player';
@@ -37,7 +37,7 @@ function unpackOrder(c, buf) {
 /* ---------- one battle in progress ---------- */
 class Match {
   constructor(room, id, seats, me) {
-    const now = performance.now(); this.room = room; this.id = id; this.me = me; this.turn = 0; this.sub = 0; this.acc = 0; this.delay = 3; this.issued = 2; this.base = 0; this.beat = 0;
+    const now = performance.now(); this.w = W; /* the menu replaces W while the last goodbye is still on its way */ this.room = room; this.id = id; this.me = me; this.turn = 0; this.sub = 0; this.acc = 0; this.delay = 3; this.issued = 2; this.base = 0; this.beat = 0;
     this.todo = []; this.out = []; this.squad = ''; this.win = []; this.sums = new Map(); this.sum = null; this.k = []; this.x = null; this.dead = ''; this.last = now; this.down = -1e9; this.sent = 0; this.stallAt = 0; this.slack = 9; this.slackAt = now; this.tight = 0; this.grownAt = 0;
     this.seats = seats.map((s, i) => ({ i, peer: s.peer || null, name: s.name, human: !!s.peer, have: 2, cmds: new Map(), buf: { ids: [], last: 0, prev: [], foes: { ids: [], last: 0 } }, news: now + 15000, here: now + 15000, ref: null, says: null, sums: new Map(), cut: Infinity, lost: false, accused: 0 }));
     this.publish(now);
@@ -45,8 +45,8 @@ class Match {
   others() { return this.seats.filter(s => s.human && s.i !== this.me && s.cut === Infinity); }
   fresh(now) { return this.others().filter(s => !s.lost && now - s.news < 8000); }
   /* everyone whose confirmation I still wait for before forgetting an order */
-  holding(now) { return this.others().filter(s => !s.lost && now - s.news < (W.teams[s.i].out ? 8000 : LOST + 2000)); }
-  needed(s) { return s.human && this.turn <= s.cut && !W.over && !W.teams[s.i].out; }
+  holding(now) { return this.others().filter(s => !s.lost && now - s.news < (this.w.teams[s.i].out ? 8000 : LOST + 2000)); }
+  needed(s) { return s.human && this.turn <= s.cut && !this.w.over && !this.w.teams[s.i].out; }
   waitingFor() { return this.seats.filter(s => this.needed(s) && s.have < this.turn); }
 
   /* a new order replaces any that the same units have not been sent yet, so fast clicking never builds a backlog */
@@ -89,9 +89,9 @@ class Match {
       }
       if (Array.isArray(m.h) && int(m.h[0], 0, 1e8)) { s.sums.set(m.h[0], m.h[1]); if (s.sums.size > 12) s.sums.delete(s.sums.keys().next().value); }
       // how many of my turns did they still have in hand? Too few and they will soon wait for me
-      if (!W.teams[s.i].out) { const q = m.r[this.me] - m.t + 1; this.slack = Math.min(this.slack, q); if (q <= 0) this.tight++; }
+      if (!this.w.teams[s.i].out) { const q = m.r[this.me] - m.t + 1; this.slack = Math.min(this.slack, q); if (q <= 0) this.tight++; }
     }
-    for (const s of this.others()) for (const [t, h] of s.sums) if (this.sums.has(t)) { if (this.sums.get(t) !== h && !W.over) { this.fail('drift'); return; } s.sums.delete(t); }
+    for (const s of this.others()) for (const [t, h] of s.sums) if (this.sums.has(t)) { if (this.sums.get(t) !== h && !this.w.over) { this.fail('drift'); return; } s.sums.delete(t); }
     if (this.tight >= 2 && now - this.grownAt > 700) { this.delay = Math.min(12, this.delay + 1); this.grownAt = now; this.tight = 0; this.slack = 9; this.slackAt = now; }
     else if (now - this.slackAt > 8000) { if (this.slack >= 2 && this.slack < 9 && !this.tight) this.delay = Math.max(2, this.delay - 1); this.slack = 9; this.slackAt = now; this.tight = 0; }
   }
@@ -107,7 +107,7 @@ class Match {
     if (now - this.down < 5000) return;
     const live = this.fresh(now); let gone = null;
     for (const s of this.others()) {
-      if (W.teams[s.i].out || W.over) continue;
+      if (this.w.teams[s.i].out || this.w.over) continue;
       if (live.some(o => o !== s && o.says && Array.isArray(o.says.x) && o.says.x[0] === s.i)) { s.accused = s.accused || now; } else s.accused = 0;
       if (now - s.news > LOST || now - s.here > 6000 || (s.accused && now - s.accused > 2500)) s.lost = true; if (s.lost && !gone) gone = s;
     }
@@ -126,7 +126,7 @@ class Match {
     if (T_ % 20 === 0) { const h = checksum(); this.sums.set(T_, h); this.sum = [T_, h]; if (this.sums.size > 40) this.sums.delete(this.sums.keys().next().value); }
     for (const s of this.seats) {
       if (!s.human) continue;
-      if (T_ > s.cut) { s.human = false; if (!W.teams[s.i].out && !W.over) { W.ais.push(new Commander(s.i, 'foreman')); Net.left(s); } continue; }
+      if (T_ > s.cut) { s.human = false; if (!this.w.teams[s.i].out && !this.w.over) { this.w.ais.push(new Commander(s.i, 'foreman')); Net.left(s); } continue; }
       for (const raw of s.cmds.get(T_) || []) { const c = unpackOrder(raw, s.buf); if (!c) continue; if (c[0] === 'quit') { s.cut = T_; break; } obey(s.i, c); }
       s.cmds.delete(T_ - 80);
     }
@@ -137,7 +137,7 @@ class Match {
   run() {
     if (this.dead) return; const now = performance.now(), gap = now - this.last; this.last = now; if (gap > 1500) this.down = now; // waking up: let the news arrive before judging anyone
     this.receive(now); if (!this.dead) this.tend(now); if (this.dead) return; for (const q of this.k) if (now - q.at > 12000) q.d[2] = '[]';
-    const lead = Math.max(0, ...this.fresh(now).filter(s => !W.teams[s.i].out && s.says).map(s => s.says.t - this.turn));
+    const lead = Math.max(0, ...this.fresh(now).filter(s => !this.w.teams[s.i].out && s.says).map(s => s.says.t - this.turn));
     this.acc += Math.min(gap / 1000, .5) * (lead >= 2 ? Math.min(4, 1 + lead * .3) : 1); let played = false;
     while (this.acc >= RULES.dt) {
       if (!this.sub) { if (this.waitingFor().length) { this.stallAt = this.stallAt || now; this.acc = RULES.dt; break; } this.stallAt = 0; this.beginTurn(); played = true; }
@@ -155,7 +155,7 @@ class Match {
   /* leave on purpose: my last turn says so, and the page stays until everyone has it */
   quit() {
     if (this.dead) return Promise.resolve(); this.dead = 'quit'; const mine = this.seats[this.me], t = ++this.issued; this.win.push([t, [['quit']]]); mine.have = t; const t0 = performance.now();
-    if (W.over || W.teams[this.me].out) return Promise.resolve();
+    if (this.w.over || this.w.teams[this.me].out) return Promise.resolve();
     return new Promise(done => { const tick = () => { const now = performance.now(); this.receive(now); this.publish(now); const f = this.fresh(now); if (now - t0 > 4000 || f.every(s => s.says && s.says.r[this.me] >= t)) done(); else setTimeout(tick, 100); }; tick(); });
   }
 }
@@ -191,12 +191,12 @@ const Net = {
     if (this.joining) return; this.joining = true; this.note = ''; Game.lobby();
     try { this.room = await this.hall.join('g-' + code); } catch (e) { this.joining = false; this.note = 'That game could not be joined. Try again in a moment.'; Game.lobby(); return false; }
     this.joining = false; this.code = code; this.host = host; this.went = ''; this.L = null; this.gone = {}; this.came = performance.now(); this.lkey = ''; this.missed = this.full = 0;
-    const r = this.room; this.asks = 0; r.presence({ name: this.name, v: NETV, c: [Game.set.cols[0], 0], at: 'lobby', M: null, L: null }).catch(() => { }); r.onPeers(() => { if (this.room === r && !this.match) this.tendLobby(); }, () => { if (this.room !== r) return; if (this.match) this.match.fail('gone'); else this.drop('The connection to that game was lost.'); }); return true;
+    const r = this.room; this.asks = 0; r.presence({ name: this.name, v: NETV, c: [Game.set.cols[0], 0], f: [Game.set.facs[0], 0], at: 'lobby', M: null, L: null }).catch(() => { }); r.onPeers(() => { if (this.room === r && !this.match) this.tendLobby(); }, () => { if (this.room !== r) return; if (this.match) this.match.fail('gone'); else this.drop('The connection to that game was lost.'); }); return true;
   },
   async open() {
     const me = this.self(); if (!me) { this.note = 'Still connecting. Try again in a moment.'; Game.lobby(); return; }
     const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), v => 'abcdefghjkmnpqrstuvwxyz23456789'[v % 31]).join(''); if (!await this.enter(code, me)) return;
-    this.L = { v: NETV, seats: [{ k: 'p', p: me, n: this.name }, { k: 'open' }, { k: 'open' }, { k: 'open' }], cols: Game.set.cols.slice(), size: Game.set.size, land: Game.set.land, clime: Game.set.clime, seed: Game.set.seed, go: '' }; this.share(); Game.lobby();
+    this.L = { v: NETV, seats: [{ k: 'p', p: me, n: this.name }, { k: 'open' }, { k: 'open' }, { k: 'open' }], cols: Game.set.cols.slice(), facs: Game.set.facs.slice(), size: Game.set.size, land: Game.set.land, clime: Game.set.clime, seed: Game.set.seed, go: '' }; this.share(); Game.lobby();
   },
   async join(g) { if (await this.enter(g.code, g.peer)) Game.lobby(); },
   /* by code or by link: whoever is in there tells which of them is the host */
@@ -217,6 +217,7 @@ const Net = {
   setSeat(i, v) { const L = this.L; if (!this.mine() || !i) return; if (L.seats[i].k === 'p') this.gone[L.seats[i].p] = true; L.seats[i] = LEVELS[v] ? { k: 'ai', l: v } : { k: v === 'open' ? 'open' : 'shut' }; this.share(); Game.lobby(); },
   /* colours: the host decides, the others ask */
   setCol(i, c) { if (!this.room || !this.L) return; if (this.mine()) this.paint(i, c); else this.room.presence({ c: [c, ++this.asks] }).catch(() => { }); Game.lobby(); },
+  setFac(i, v) { if (!this.room || !this.L || !has(SIDES_, v)) return; if (this.mine()) { this.L.facs[i] = v; this.share(); } else this.room.presence({ f: [v, ++this.asks] }).catch(() => { }); Game.lobby(); },
   paint(i, c) {
     const L = this.L, j = L.cols.indexOf(c); if (!int(c, 0, PALETTE.length - 1) || j === i || (j >= 0 && L.seats[j].k === 'p')) return; if (j >= 0) L.cols[j] = L.cols[i]; L.cols[i] = c; this.share(); Game.lobby();
   },
@@ -224,8 +225,8 @@ const Net = {
   rename(n) { this.name = cleanName(n); if (this.room) { this.room.presence({ name: this.name }).catch(() => { }); if (this.mine() && this.L) { this.L.seats[0].n = this.name; this.share(); } } },
 
   readL(L) {
-    if (!L || L.v !== NETV || !Array.isArray(L.seats) || L.seats.length !== 4 || !has(SIZES, L.size) || !(L.land === 'random' || has(LANDS, L.land)) || !(L.clime === 'random' || has(CLIMES, L.clime)) || !goodCols(L.cols) || typeof L.seed !== 'string' || !L.seed || L.seed.length > 24 || typeof L.go !== 'string') return null;
-    const seats = L.seats.map(s => s && s.k === 'p' && typeof s.p === 'string' ? { k: 'p', p: s.p, n: cleanName(s.n), away: !!s.away } : s && s.k === 'ai' && has(LEVELS, s.l) ? { k: 'ai', l: s.l } : { k: s && s.k === 'open' ? 'open' : 'shut' }); return { v: NETV, seats, cols: L.cols.slice(), size: L.size, land: L.land, clime: L.clime, seed: L.seed, go: L.go };
+    if (!L || L.v !== NETV || !Array.isArray(L.seats) || L.seats.length !== 4 || !has(SIZES, L.size) || !(L.land === 'random' || has(LANDS, L.land)) || !(L.clime === 'random' || has(CLIMES, L.clime)) || !goodCols(L.cols) || !goodFacs(L.facs) || typeof L.seed !== 'string' || !L.seed || L.seed.length > 24 || typeof L.go !== 'string') return null;
+    const seats = L.seats.map(s => s && s.k === 'p' && typeof s.p === 'string' ? { k: 'p', p: s.p, n: cleanName(s.n), away: !!s.away } : s && s.k === 'ai' && has(LEVELS, s.l) ? { k: 'ai', l: s.l } : { k: s && s.k === 'open' ? 'open' : 'shut' }); return { v: NETV, seats, cols: L.cols.slice(), facs: L.facs.slice(), size: L.size, land: L.land, clime: L.clime, seed: L.seed, go: L.go };
   },
   tendLobby() {
     if (!this.room || this.match) return; const now = performance.now(), peers = this.room.peers(), me = this.self();
@@ -235,6 +236,7 @@ const Net = {
         if (!i || s.k !== 'p') return; const p = by.get(s.p); if (!p) { if (!s.miss) { s.miss = now; changed = true; } if (now - s.miss > 4000) { L.seats[i] = { k: 'open' }; changed = true; } return; } if (s.miss) { s.miss = 0; changed = true; }
         const n = cleanName(p.presence.name), away = p.presence.at !== 'lobby'; if (n !== s.n || away !== !!s.away) { s.n = n; s.away = away; changed = true; }
         const c = p.presence.c; if (Array.isArray(c) && int(c[1], 0, 1e6) && s.ask !== c[1]) { s.ask = c[1]; this.paint(i, c[0]); }
+        const f = p.presence.f; if (Array.isArray(f) && int(f[1], 0, 1e6) && s.askF !== f[1]) { s.askF = f[1]; if (typeof f[0] === 'string' && has(SIDES_, f[0])) { L.facs[i] = f[0]; changed = true; } }
       });
       for (const p of peers) { if (p.peer === me || p.kind === 'agent' || this.gone[p.peer] || p.presence.v !== NETV || L.seats.some(s => s.p === p.peer)) continue; const i = L.seats.findIndex(s => s.k === 'open'); if (i > 0) { L.seats[i] = { k: 'p', p: p.peer, n: cleanName(p.presence.name) }; changed = true; Sound.ui('ready', .6); } }
       if (changed) { this.share(); Game.lobby(); } return;
@@ -252,11 +254,11 @@ const Net = {
   ready() { const p = this.L ? this.L.seats.filter(s => s.k === 'p') : []; return p.length >= 2 && !p.some(s => s.away || s.miss); },
   launch() { if (!this.mine() || !this.ready()) return; this.L.go = this.code + '-' + Math.random().toString(36).slice(2, 8); this.share(); this.begin(); },
   begin() {
-    const L = this.L, me = this.self(), seats = L.seats.map((s, row) => ({ col: L.cols[row], peer: s.k === 'p' ? s.p : null, name: s.n, ai: s.k === 'ai' ? s.l : null })).filter(s => s.peer || s.ai); this.went = L.go; this.room.presence({ at: 'battle' }).catch(() => { });
+    const L = this.L, me = this.self(), seats = L.seats.map((s, row) => ({ col: L.cols[row], fac: L.facs[row], peer: s.k === 'p' ? s.p : null, name: s.n, ai: s.k === 'ai' ? s.l : null })).filter(s => s.peer || s.ai); this.went = L.go; this.room.presence({ at: 'battle' }).catch(() => { });
     for (const d of document.querySelectorAll('dialog[open]')) d.close();
     Game.start({ me: seats.findIndex(s => s.peer === me), seats, seed: L.seed, size: L.size, land: L.land, clime: L.clime, net: true }); this.match = new Match(this.room, L.go, seats, ME);
   },
-  left(s) { UI.say(`${s.name} left. The computer commands their charter now`, 'bad'); Sound.ui('telegraph', 1); },
+  left(s) { UI.say(`${s.name} left. The computer commands their side now`, 'bad'); Sound.ui('telegraph', 1); },
   failed(why) { Game.broken(why); },
 
   /* after a battle: back to the same table, or out of the game altogether */

@@ -18,9 +18,9 @@ function newWorld(map, opts = {}) {
     teams: map.starts.map((_, i) => ({
       id: i, fac: opts.facs && FACTIONS[opts.facs[i]] ? opts.facs[i] : 'iron', credits: opts.credits ?? RULES.credits, income: 1, seen: new Uint8Array(NN), vis: new Uint8Array(NN), ghosts: [],
       cp: opts.cp || 0, camp: { id: 0, camp: true, team: i, def: CAMP, q: [], ready: null }, out: false,
-      stats: { built: 0, lost: 0, kills: 0, coal: 0, razed: 0, called: 0 }, lastHit: null, broke: -99,
+      stats: { built: 0, lost: 0, kills: 0, coal: 0, razed: 0, called: 0 }, lastHit: null, broke: -99, poor: 0,
     })),
-    pathQ: [], calls: [], over: null, human: opts.human ?? -1, coalList: [], coalDirty: true, terrainDirty: [], ais: [], demo: !!opts.demo, reveal: !!opts.demo,
+    pathQ: [], calls: [], over: null, coalList: [], coalDirty: true, terrainDirty: [], ais: [], demo: !!opts.demo, reveal: !!opts.demo,
     cell: 4, gridW: Math.ceil(N / 4), rng: new RNG(map.seed + 'sim'),
   };
   W.head = new Int32Array(W.gridW * W.gridW); W.link = [];
@@ -171,6 +171,7 @@ function spawnUnit(team, type, x, z, h = 0) {
     hp: d.hp, maxHp: d.hp, sp: 0, order: { type: 'idle' }, queue: [], home: { x: p.x, z: p.z }, goal: null, path: null, pi: 0, waiting: false,
     tgt: null, cd: d.weapons.map(() => 0), think: W.rng.next() * .3, stuck: 0, stuckT: 0, lx: p.x, lz: p.z, hitT: -99, side: W.rng.next() < .5 ? 1 : -1,
     walk: W.rng.next() * 6, recoil: 0, spin: 0, shotN: 0, cargo: 0, hs: 'seek', idleT: 0, tile: -1, born: W.time,
+    tarT: -99, venom: null, leap: null, leapT: 0, leapt: -99, air: 0, rushT: -99, rushCd: 0,
   };
   W.units.push(u); W.byId.set(u.id, u);
   return u;
@@ -299,7 +300,7 @@ function orderAttack(units, target, queued = false) {
 /* A pack of enemies marked together. Every unit takes the one it can kill soonest: the shots it needs against
    that armour, plus the drive into range. Driving counts tenfold, because a unit on the move is shot at without shooting back. Company makes a target a little better until there is enough of it,
    and worse after that, so fire gathers but spreads to the next best instead of being wasted. */
-const hitOn = (u, t) => { const w = u.def.weapons[0]; return w.dmg * w.mult[t.def.armor] * (t.unit && t.def.cls === 'foot' && w.kind !== 'melee' && W.map.t[cellOf(t.x, t.z)] === T.FOREST ? .65 : 1); };
+const hitOn = (u, t) => { const w = u.def.weapons[0]; return w.dmg * w.mult[t.def.armor] * (t.unit && t.def.cls === 'foot' && !CLOSE[w.kind] && W.map.t[cellOf(t.x, t.z)] === T.FOREST ? .65 : 1) + (w.venom && t.unit ? w.venom.dps * w.venom.time * .8 * w.mult[t.def.armor] : 0); };
 const addLoad = (load, u, t) => { load.set(t, (load.get(t) || 0) + hitOn(u, t) / u.def.weapons[0].cd * 3); };
 function killTime(u, t, load, walls) {
   const w = u.def.weapons[0], far = Math.max(0, gapTo(u, t) - w.range), crowd = (load.get(t) || 0) / t.hp;
@@ -351,7 +352,9 @@ function acquire(u, radius) {
 function hurt(t, dmg, from, weapon) {
   if (t.dead) return;
   let m = weapon ? weapon.mult[t.def.armor] : 1;
-  if (t.unit && t.def.cls === 'foot' && weapon && weapon.kind !== 'melee' && W.map.t[cellOf(t.x, t.z)] === T.FOREST) m *= .65;
+  if (t.unit && t.def.cls === 'foot' && weapon && !CLOSE[weapon.kind] && W.map.t[cellOf(t.x, t.z)] === T.FOREST) m *= .65;
+  if (weapon && weapon.kind === 'flame' && t.tarT > W.time) m *= 1.6; // tar burns
+  if (weapon && weapon.tar) t.tarT = W.time + weapon.tar;
   const team = W.teams[t.team];
   if (from && from.team !== t.team) W.teams[from.team].cp += Math.max(0, Math.min(t.hp, dmg * m)) / t.maxHp * t.def.cost * RULES.cpHit;
   t.hp -= dmg * m; t.hitT = W.time;
@@ -391,8 +394,21 @@ function splash(x, z, team, w, from, main) {
 function fire(u, wi, t) {
   const w = u.def.weapons[wi];
   u.cd[wi] = w.cd * (.94 + W.rng.next() * .12); u.shotN++; if (wi === 0) u.recoil = 1;
-  if (w.kind === 'melee') { FX.swing(u, t); hurt(t, w.dmg, u, w); }
-  else if (w.kind === 'bullet' || w.kind === 'gat') { FX.shoot(u, wi, t); hurt(t, w.dmg, u, w); }
+  if (w.kind === 'melee' || w.kind === 'ram') {
+    let k = 1; const d = u.def, rush = d.rush && u.rushT > W.time;
+    if (w.pack) { let n = 0; for (const e of unitsNear(u.x, u.z, 3.6)) if (e !== u && e.team === u.team && e.type === u.type && hyp(e.x - u.x, e.z - u.z) < 3.6) n++; k += Math.min(5, n) * w.pack; }
+    if (rush) { k = d.rush.hit; u.rushT = -99; } else if (d.leap && u.leapt > W.time - 1) { k = d.leap.hit; u.leapt = -99; }
+    FX.swing(u, t, rush); hurt(t, w.dmg * k, u, w);
+  }
+  else if (w.kind === 'bullet' || w.kind === 'gat' || w.kind === 'needle') { FX.shoot(u, wi, t); hurt(t, w.dmg, u, w); }
+  else if (w.kind === 'spine') {
+    FX.shoot(u, wi, t); hurt(t, w.dmg, u, w);
+    if (t.unit && !t.dead) { const p = w.venom.dps * w.mult[t.def.armor], had = t.venom && t.venom.t > W.time ? t.venom.dps : 0; t.venom = { t: W.time + w.venom.time, dps: Math.min(had + p, p * 3), by: u }; } // up to three doses at once
+  }
+  else if (w.kind === 'flame') { // a jet that swings from side to side and burns everything it crosses
+    const a = u.th + Exact.sin(W.time * w.swing + u.id) * w.sweep; FX.flame(u, a, t); if (t.bld) hurt(t, w.dmg, u, w);
+    for (const e of unitsNear(u.x, u.z, w.range + u.r + .8).slice()) if (e.team !== u.team && !e.dead && gapTo(u, e) < w.range && Math.abs(angDiff(a, Exact.atan2(e.x - u.x, e.z - u.z))) < w.cone + e.r / Math.max(.6, hyp(e.x - u.x, e.z - u.z))) hurt(e, w.dmg, u, w);
+  }
   else if (w.kind === 'steam') {
     FX.steam(u, t);
     for (const e of unitsNear(u.x, u.z, w.range + u.r + .5).slice()) if (e.team !== u.team && gapTo(u, e) < w.range) hurt(e, w.dmg, u, w);
@@ -411,8 +427,20 @@ function engage(u, t, dt) {
   if (u.cd[0] <= 0 && gap <= w.range && Math.abs(angDiff(u.th, dir)) < w.arc) fire(u, 0, t);
 }
 
+/* What creatures do to close the last stretch: Thornlings leap, Tar Boars lower their heads and run. */
+function closeIn(u, t, gap) {
+  const d = u.def, bit = PASS[d.cls], q = d.leap, r = d.rush;
+  if (q && t.unit && gap > q.min && gap < q.max && u.leapT < W.time) {
+    const a = Exact.atan2(t.x - u.x, t.z - u.z), L = hyp(t.x - u.x, t.z - u.z) - t.r - u.r - .1, x = u.x + Exact.sin(a) * L, z = u.z + Exact.cos(a) * L;
+    if (passable(x, z, bit) && clearLine(u.x, u.z, x, z, bit, 0)) { u.leap = { k: 0, dur: .24 + L * .06, x0: u.x, z0: u.z, x1: x, z1: z }; u.leapT = W.time + q.wait; halt(u); u.h = u.th = a; FX.leap(u); return true; }
+    u.leapT = W.time + .5;
+  }
+  if (r && gap > r.min && gap < r.max && u.rushCd < W.time && (t.bld || clearLine(u.x, u.z, t.x, t.z, bit, 0))) { u.rushT = W.time + r.time; u.rushCd = W.time + r.wait; FX.rush(u); }
+  return false;
+}
 /* ---------- unit brain ---------- */
 function stepFighter(u, dt) {
+  if (u.leap) return;
   const d = u.def, o = u.order; let t = u.tgt;
   if (t && (t.dead || !canSee(u.team, t))) t = u.tgt = null;
   u.think -= dt;
@@ -438,6 +466,7 @@ function stepFighter(u, dt) {
     const gap = gapTo(u, t), passing = o.type === 'move';
     if (gap <= w.range * (u.goal && !passing ? .96 : 1)) { if (!passing) { if (u.goal) halt(u); } if (d.mobile || !passing) engage(u, t, dt); }
     else if (!passing) {
+      if ((d.leap || d.rush) && closeIn(u, t, gap)) return;
       if (d.turret) u.th = turnTo(u.th, Exact.atan2(t.x - u.x, t.z - u.z), d.turret * dt);
       if (!u.goal || u.chase !== t || (hyp(u.cx - t.x, u.cz - t.z) > 1.3 && u.chT < W.time)) {
         u.chase = t; u.cx = t.x; u.cz = t.z; u.chT = W.time + .5;
@@ -554,6 +583,8 @@ function stepCollector(u, dt) {
 /* ---------- locomotion ---------- */
 function moveUnit(u, dt) {
   const d = u.def, bit = PASS[d.cls]; let mx = 0, mz = 0, moving = false;
+  if (u.leap) { const L = u.leap; L.k = Math.min(1, L.k + dt / L.dur); u.x = lerp(L.x0, L.x1, L.k); u.z = lerp(L.z0, L.z1, L.k); u.air = Exact.sin(L.k * PI) * .85; u.sp = 0; if (L.k >= 1) { u.leap = null; u.air = 0; u.cd[0] = 0; u.leapt = W.time; } return; }
+  const rush = u.rushT > W.time;
   if (u.goal && u.path) {
     const P = u.path, last = u.pi >= P.length - 2;
     let dx = P[u.pi] - u.x, dz = P[u.pi + 1] - u.z, dist = hyp(dx, dz);
@@ -566,12 +597,13 @@ function moveUnit(u, dt) {
       if (u.order.pace) top = Math.min(top, u.order.pace);
       if (u.cargo > 0) top *= .85;
       if (d.charge && u.tgt && gapTo(u, u.tgt) < 4.5) { top *= d.charge; u.charging = W.time; }
-      if (d.cls === 'foot' && W.map.t[cellOf(u.x, u.z)] === T.FOREST) top *= .75;
+      if (d.cls === 'foot' && W.map.t[cellOf(u.x, u.z)] === T.FOREST) top *= d.veh ? .9 : .75;
+      if (rush) top *= d.rush.speed; if (u.tarT > W.time) top *= .55;
       if (d.veh) {
         u.h = turnTo(u.h, want, d.turn * dt);
         const al = Math.max(0, Exact.cos(angDiff(u.h, want))); top *= al * al * al;
         if (last) top = Math.min(top, Math.max(.5, dist * 3));
-        u.sp += clamp(top - u.sp, -d.acc * 2 * dt, d.acc * dt);
+        u.sp += clamp(top - u.sp, -d.acc * 2 * dt, d.acc * (rush ? 3 : 1) * dt);
         mx = Exact.sin(u.h) * u.sp * dt; mz = Exact.cos(u.h) * u.sp * dt;
       } else {
         u.h = turnTo(u.h, want, 11 * dt); u.sp += clamp(top - u.sp, -20 * dt, 12 * dt);
@@ -707,6 +739,14 @@ function stepCall(c, dt) {
     s.crew.forEach((role, i) => { const a = c.h + PI / 4 + i * PI / 2, p = nearestPass(c.x + Exact.sin(a) * .6, c.z + Exact.cos(a) * .6, PASS.foot, 5) || c; const u = spawnUnit(c.team, kindOf(c.team, role), p.x, p.z, c.h); FX.landed(u, c); });
     c.dead = true; return;
   }
+  if (s.dur) { // a cloud that stays: twice a second it eats at everything inside
+    const nobody = { team: c.team, unit: true, dead: true, x: c.x, z: c.z };
+    while (c.n < s.dur * 2 && c.t >= s.time + c.n * .5) {
+      c.n++; for (const u of unitsNear(c.x, c.z, s.r + 1).slice()) if (u.team !== c.team && !u.dead && hyp(u.x - c.x, u.z - c.z) < s.r + u.r) hurt(u, s.weapon.dmg, nobody, s.weapon);
+      for (const b of W.blds) if (b.team !== c.team && !b.dead && gapTo({ unit: true, r: 0, x: c.x, z: c.z }, b) < s.r) hurt(b, s.weapon.dmg, nobody, s.weapon);
+    }
+    if (c.n >= s.dur * 2) c.dead = true; return;
+  }
   // bombs walk across the area along the flight path; from is nobody in particular, so nothing chases it
   while (c.n < s.bombs && c.t >= s.time + c.n * .12) {
     const k = c.n++, along = (k / (s.bombs - 1) - .5) * s.r * 1.7, side = (k % 2 ? 1 : -1) * W.rng.range(.3, 1.5), sn = Exact.sin(c.h), cs = Exact.cos(c.h), x = c.x + sn * along + cs * side, z = c.z + cs * along - sn * side;
@@ -816,13 +856,15 @@ function step(dt = RULES.dt) {
     u.px = u.x; u.pz = u.z; u.ph = u.h; u.pth = u.th;
     for (let k = 0; k < u.cd.length; k++) u.cd[k] -= dt;
     u.recoil = Math.max(0, u.recoil - dt * 3.5);
+    if (u.venom) { if (u.venom.t < W.time) u.venom = null; else if ((W.tick + u.id) % 10 === 0) { hurt(u, u.venom.dps / 3, u.venom.by, null); if (u.dead) continue; } }
+    if (u.def.regen && u.hp < u.maxHp && u.hitT < W.time - 8) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * u.def.regen * dt);
     if (u.def.harvest) stepCollector(u, dt); else stepFighter(u, dt);
     if (!u.dead) moveUnit(u, dt);
   }
   for (const b of W.blds) if (!b.dead) stepBuilding(b, dt);
   for (const s of W.shots) {
     if (s.t && !s.t.dead) { s.tx = s.t.x; s.tz = s.t.z; }
-    s.k += dt / s.dur; const k = Math.min(1, s.k), arc = s.kind === 'shell' ? .35 + s.dur * .9 : .25;
+    s.k += dt / s.dur; const k = Math.min(1, s.k), arc = s.kind === 'shell' ? .35 + s.dur * .9 : s.kind === 'tar' ? .5 + s.dur * 1.5 : .25;
     s.px = s.x; s.py = s.y; s.pz = s.z;
     s.x = lerp(s.sx, s.tx, k); s.z = lerp(s.sz, s.tz, k); s.y = lerp(s.sy, s.t && s.t.bld ? 1 : .35, k) + Exact.sin(k * PI) * arc;
     if (s.kind === 'rocket') { const wob = Exact.sin(k * 14 + s.seed * 9) * .12 * (1 - k); s.x += wob; s.y += wob * .6; }
@@ -830,6 +872,8 @@ function step(dt = RULES.dt) {
     if (s.k >= 1) { s.dead = true; FX.impact(s); splash(s.tx, s.tz, s.team, s.w, s.from, s.t); }
   }
   if (W.tick % 30 === 0) {
+    // nobody is stuck for good: a base without collectors finds a little money to start again
+    for (const t of W.teams) if (!t.out) { if (t.credits < RULES.reliefTo && !W.units.some(u => u.team === t.id && u.def.harvest && !u.dead)) { if (++t.poor > RULES.reliefWait) t.credits += RULES.relief; } else t.poor = 0; }
     const { coal, coal0 } = W.map;
     for (const i of W.coalList) if (coal[i] < coal0[i]) { coal[i] = Math.min(coal0[i], coal[i] + RULES.coalRegen); }
     W.coalDirty = true;
@@ -849,7 +893,7 @@ function eliminate(tm) {
   for (const e of [...W.units, ...W.blds]) if (e.team === tm.id && !e.dead) kill(e, null);
   FX.eliminated(tm.id);
   const alive = W.teams.filter(q => !q.out);
-  if (alive.length <= 1 || tm.id === W.human) { W.over = { winner: alive.length === 1 ? alive[0].id : -1, time: W.time }; FX.over(W.over); }
+  if (alive.length <= 1) { W.over = { winner: alive.length === 1 ? alive[0].id : -1, time: W.time }; FX.over(W.over); }
 }
 function sweep(a) { let n = 0; for (let i = 0; i < a.length; i++) if (!a[i].dead) a[n++] = a[i]; a.length = n; }
 
@@ -885,7 +929,7 @@ const rallies = b => b.def.makes === 'infantry' || b.def.makes === 'vehicles';
 function checksum() {
   let h = 2166136261 ^ W.tick; const mix = v => { h = Math.imul(h ^ (v | 0), 16777619); h ^= h >>> 13; };
   mix(W.rng.s); mix(W.nextId); mix(W.units.length); mix(W.shots.length);
-  for (const u of W.units) { mix(u.id); mix(u.x * 65536); mix(u.z * 65536); mix(u.h * 65536); mix(u.hp * 256); mix(u.cargo * 64); }
+  for (const u of W.units) { mix(u.id); mix(u.x * 65536); mix(u.z * 65536); mix(u.h * 65536); mix(u.hp * 256); mix(u.cargo * 64); mix((u.tarT + u.rushT + u.leapT + (u.venom ? u.venom.t * 3 + u.venom.dps : 0)) * 1024); }
   for (const b of W.blds) { mix(b.id * 4 + b.face); mix(b.hp * 256); mix(b.th * 65536); mix(b.prog * 65536); if (b.q.length) mix(b.q.length * 65536 + b.q[0].done * 65535); }
   for (const t of W.teams) { mix(t.credits * 256); mix(t.cp * 4096); } for (const c of W.calls) mix(c.t * 65536);
   return h >>> 0;

@@ -52,13 +52,14 @@ function groundPlate(seed) {
   for (let i = 0; i < 90; i++) { const x = rng.range(0, S), y = rng.range(0, S), n = rng.int(4, 8), T_ = Array.from({ length: n }, (_, k) => { const a = -PI / 2 + (k - n / 2) * .24 + rng.range(-.1, .1), L = rng.range(10, 25), b = rng.range(-5, 5); return [[(k - n / 2) * 2.4, 0], [(k - n / 2) * 2.4 + Math.cos(a) * L * .5, Math.sin(a) * L * .5], [Math.cos(a) * L + b, Math.sin(a) * L * .9]]; }); wrap(x, y, 40, g => { g.fillStyle = '#fff'; if (g === I) for (const t of T_) pen(g, t, 5, 1.2); if (g === H) { g.globalAlpha = .9; for (const t of T_) pen(g, t.map(p => [p[0] - .7, p[1] - .5]), 2.4, .4); } }); }
   const t = mix4(S, S, [I, H, B, E]); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 2; return t;
 }
-/* the paved court each headquarters stands on */
+/* what each headquarters stands on: a paved court, or a tangle of roots */
 function courtPlate() {
-  const S = 1024, g = canvas2(S, S), rng = new RNG('court'), C = S / 2, ink = '#080b10'; g.clearRect(0, 0, S, S); g.translate(C, C);
+  const S = 1024, g = canvas2(S * 2, S), rng = new RNG('court'), C = S / 2, ink = '#080b10'; g.clearRect(0, 0, S * 2, S); g.save(); g.translate(C, C);
   const ring = (r0, r1, n, cols, off = 0, miss = 0) => { for (let i = 0; i < n; i++) { if (rng.chance(miss)) continue; const a0 = (i + off) / n * TAU + .5 / r1, a1 = (i + 1 + off) / n * TAU - .5 / r1, j = rng.range(-3, 3), v = rng.range(.78, 1.1), c = cols[rng.int(0, cols.length - 1)], p = () => { g.beginPath(); g.arc(j, j * .5, r1 - 3, a0, a1); g.arc(j, j * .5, r0 + 3, a1, a0, true); g.closePath(); }; p(); g.fillStyle = `rgb(${c.map(q => q * v | 0)})`; g.fill(); g.save(); p(); g.clip(); g.lineWidth = 7; g.strokeStyle = 'rgba(255,236,190,.34)'; g.translate(3, 4); p(); g.stroke(); g.translate(-7, -9); g.strokeStyle = 'rgba(6,9,16,.5)'; g.lineWidth = 9; p(); g.stroke(); g.restore(); g.lineWidth = rng.range(4.5, 8); g.strokeStyle = ink; p(); g.stroke(); if (rng.chance(.4)) { const a = (a0 + a1) / 2, P = [[Math.cos(a0) * r1, Math.sin(a0) * r1], [Math.cos(a) * (r0 + r1) / 2 + rng.range(-12, 12), Math.sin(a) * (r0 + r1) / 2 + rng.range(-12, 12)], [Math.cos(a1) * r0, Math.sin(a1) * r0]]; g.fillStyle = ink; pen(g, P, 5, 1); } } };
   g.fillStyle = 'rgba(6,9,14,.62)'; g.beginPath(); for (let i = 0; i <= 60; i++) { const a = i / 60 * TAU, r = 486 + rng.range(-22, 14); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.fill();
   const st = [[112, 116, 112], [96, 102, 104], [124, 118, 104]], br = [[196, 132, 44], [172, 108, 36]]; ring(398, 474, 30, st, .3, .2); ring(330, 398, 24, st, 0, .05); ring(300, 330, 48, br); ring(214, 300, 18, st, .5); ring(120, 214, 12, [[74, 86, 92], [84, 92, 94]], 0); ring(92, 120, 24, br); ring(0, 92, 6, [[70, 80, 88]]);
   g.fillStyle = `rgb(${br[0]})`; g.strokeStyle = ink; g.lineWidth = 7; for (let i = 0; i < 24; i++) { g.save(); g.rotate(i / 24 * TAU); g.beginPath(); g.rect(-15, -352, 30, 30); g.fill(); g.stroke(); g.restore(); } for (let i = 0; i < 6; i++) { g.save(); g.rotate(i / 6 * TAU); g.beginPath(); g.moveTo(-8, -124); g.lineTo(0, -206); g.lineTo(8, -124); g.closePath(); g.fill(); g.stroke(); g.restore(); }
+  g.restore(); g.save(); g.translate(S + C, C); rootPlate(g, S); g.restore();
   const t = new THREE.CanvasTexture(g.canvas); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t;
 }
 /* 4x4 cells of 128: 0-3 smoke puffs, 4 glow, 5 flash star, 6 shock ring, 7 spark, 8-9 flames, 10 blade arc, 11-12 fireballs, 13 dust curl
@@ -81,9 +82,9 @@ function effectPlate() {
   cell(13, () => { erode(); const L = [[-34, 12, 12], [-16, 4, 17], [6, 0, 20], [28, 8, 15]]; for (const [x, y, r] of L) C(al, '#fff', x, y, r + 4); for (const [x, y, r] of L) C(sh, '#8c8c8c', x, y, r); for (const [x, y, r] of L) C(sh, '#fff', x - 3, y - 5, r * .66); });
   return mix4(S, S, [sh, er, hot, al]);
 }
-/* 0 scorch, 1 gear ring, 2 tile, 3 blot, 4 arrows, 5 tread, 6 range ring, 7 crosshair */
+/* 0 scorch, 1 gear ring, 2 tile, 3 blot, 4 arrows, 5 tread, 6 range ring, 7 crosshair, 8 cracked ground, 9 paw */
 function flatPlate() {
-  const g = canvas2(1024, 128), rng = new RNG(9), cell = (i, f) => { g.save(); g.beginPath(); g.rect(i * 128, 0, 128, 128); g.clip(); g.translate(i * 128 + 64, 64); g.fillStyle = g.strokeStyle = '#fff'; f(); g.restore(); };
+  const g = canvas2(1280, 128), rng = new RNG(9), cell = (i, f) => { g.save(); g.beginPath(); g.rect(i * 128, 0, 128, 128); g.clip(); g.translate(i * 128 + 64, 64); g.fillStyle = g.strokeStyle = '#fff'; f(); g.restore(); };
   cell(0, () => { g.beginPath(); for (let i = 0; i < 44; i++) { const a = i / 44 * TAU, r = i % 2 ? rng.range(22, 34) : rng.range(34, 60); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.fill(); for (let i = 0; i < 16; i++) { const a = rng.range(0, TAU), d = rng.range(38, 58); g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d, rng.range(1, 4), 0, TAU); g.fill(); } });
   cell(1, () => { g.lineWidth = 6; g.beginPath(); g.arc(0, 0, 46, 0, TAU); g.stroke(); for (let i = 0; i < 12; i++) { g.rotate(TAU / 12); g.beginPath(); g.moveTo(-7, -47); g.lineTo(-4, -61); g.lineTo(4, -61); g.lineTo(7, -47); g.fill(); } });
   cell(2, () => { g.globalAlpha = .34; g.fillRect(-58, -58, 116, 116); g.globalAlpha = 1; g.lineWidth = 7; for (let i = 0; i < 4; i++) { g.rotate(PI / 2); g.beginPath(); g.moveTo(-56, -22); g.lineTo(-56, -56); g.lineTo(-22, -56); g.stroke(); } });
@@ -91,6 +92,8 @@ function flatPlate() {
   cell(4, () => { for (let i = 0; i < 4; i++) { g.rotate(PI / 2); g.beginPath(); g.moveTo(0, -14); g.lineTo(18, -50); g.lineTo(0, -40); g.lineTo(-18, -50); g.fill(); } });
   cell(5, () => { for (let i = -3; i <= 3; i++) { g.fillRect(-46, i * 18 - 5, 26, 9); g.fillRect(20, i * 18 - 5, 26, 9); } });
   cell(6, () => { g.lineWidth = 3; g.setLineDash([12, 6]); g.beginPath(); g.arc(0, 0, 58, 0, TAU); g.stroke(); }); cell(7, () => { g.lineWidth = 8; g.beginPath(); g.arc(0, 0, 33, 0, TAU); g.stroke(); for (let i = 0; i < 4; i++) { g.rotate(PI / 2); pen(g, [[0, -20], [0, -60]], 12, 3); } });
+  cell(8, () => { for (let i = 0; i < 9; i++) { let a = i / 9 * TAU, x = 0, y = 0; const P = [[0, 0]]; for (let k = 0; k < 5; k++) { a += rng.range(-.5, .5); x += Math.cos(a) * 12; y += Math.sin(a) * 12; P.push([x, y]); if (k === 2) pen(g, [[x, y], [x + Math.cos(a + .9) * 11, y + Math.sin(a + .9) * 11], [x + Math.cos(a + .6) * 22, y + Math.sin(a + .6) * 22]], 4, 1); } pen(g, P, 9, 1); } });
+  cell(9, () => { g.beginPath(); g.ellipse(0, 14, 24, 20, 0, 0, TAU); g.fill(); for (let i = -1; i < 2; i++) { g.beginPath(); g.ellipse(i * 21, -18 - (i ? 0 : 8), 9, 17, i * .35, 0, TAU); g.fill(); } });
   const t = new THREE.CanvasTexture(g.canvas); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t;
 }
 
@@ -213,7 +216,7 @@ const CLIME_ART = {
 /* ================= renderer ================= */
 const WHITE = [1, 1, 1], BLACK = [0, 0, 0], LAMP = [1, .5, .16];
 const R = {
-  cam: { x: 50, z: 50, dist: 30, tx: 50, tz: 50, td: 30 }, shake: 0, human: 0, corpses: [], debris: [], blasts: [], falls: [], quality: 1, view: { x0: 0, x1: 0, z0: 0, z1: 0 }, scenery: [],
+  cam: { x: 50, z: 50, dist: 30, tx: 50, tz: 50, td: 30 }, shake: 0, human: 0, corpses: [], debris: [], blasts: [], falls: [], wilts: [], quality: 1, view: { x0: 0, x1: 0, z0: 0, z1: 0 }, scenery: [],
 
   init(canvas) {
     this.canvas = canvas; const r = this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); if (!r.capabilities.isWebGL2) throw new Error('WebGL 2 is not available');
@@ -224,8 +227,8 @@ const R = {
   },
   async prepare(progress) {
     await Ink.bake(progress); const fp = flatPlate(), ep = effectPlate(), mat = raw(SPRITE_V, SPRITE_F, { uSheet: { value: Ink.sheet.texture } });
-    this.court = new Flats(8, courtPlate(), 1, { cols: 1, painted: 1 }); this.decals = new Flats(500, fp, 2); this.under = new Sprites(mat, 3); this.shade = new Sprites(mat, 4); this.pools = new Flats(200, ep, 5, { cols: 4, glow: 1 }); this.marks = new Flats(600, fp, 6); this.sprites = new Sprites(mat, 7, true);
-    this.fx = new Particles(6000, ep, 9); this.beams = new Beams(8); this.top = new Flats(64, fp, 21); this.over = new Sprites(mat, 22);
+    this.court = new Flats(8, courtPlate(), 1, { cols: 2, painted: 1 }); this.decals = new Flats(500, fp, 2, { cols: 10 }); this.under = new Sprites(mat, 3); this.shade = new Sprites(mat, 4); this.pools = new Flats(200, ep, 5, { cols: 4, glow: 1 }); this.marks = new Flats(600, fp, 6, { cols: 10 }); this.sprites = new Sprites(mat, 7, true);
+    this.fx = new Particles(6000, ep, 9); this.beams = new Beams(8); this.top = new Flats(64, fp, 21, { cols: 10 }); this.over = new Sprites(mat, 22);
     for (const l of [this.court, this.decals, this.under, this.shade, this.pools, this.marks, this.sprites, this.fx, this.beams, this.top, this.over]) this.scene.add(l.mesh);
   },
   portraits() { return Ink.portraits(TEAM_RGB[Math.max(0, this.human)]); },
@@ -236,7 +239,7 @@ const R = {
 
   /* ---------- battlefield ---------- */
   loadMap(map) {
-    this.map = map; this.corpses.length = this.debris.length = this.blasts.length = this.falls.length = 0; this.fx.k = 0; this.beams.L.length = 0; this.decals.n = this.decals.head = 0; this.decals.dirty = true;
+    this.map = map; this.corpses.length = this.debris.length = this.blasts.length = this.falls.length = this.wilts.length = 0; this.fx.k = 0; this.beams.L.length = 0; this.decals.n = this.decals.head = 0; this.decals.dirty = true;
     const N = map.N, M = 14, E = N + 2 * M, pal = CLIME_ART[map.clime], rng = new RNG(map.seed + 'scene'); this.pal = pal; U.uN.value = N; U.uE.value.set(M, E); U.uHot.value = pal.hot; U.uOil.value = pal.oil || 0; this.flights = [];
     for (const k of ['g0', 'g1', 'g2', 'dirt', 'floor', 'stone', 'w0', 'w1', 'w2']) U['c_' + k].value.set(...HEX(pal[k])); U.c_coolL.value.set(...pal.cool); U.c_warmL.value.set(...pal.warm);
     const type = (x, y) => { const cx = clamp(x, 0, N - 1), cy = clamp(y, 0, N - 1), v = map.t[cy * N + cx]; return cx === x && cy === y ? v : v === T.WATER ? T.WATER : T.ROCK; };
@@ -259,7 +262,7 @@ const R = {
     }
     S.sort((a, b) => a.z - b.z); for (const s of S) if (s.tree) { if (!this.treeAt.has(s.tile)) this.treeAt.set(s.tile, []); this.treeAt.get(s.tile).push(s); }
     this.spans = Ink.bridges(map.bridges).map((c, i) => ({ c, x: map.bridges[i].x, z: map.bridges[i].y }));
-    this.court.n = 0; for (const s of map.starts) this.court.add(0, s.x, 0, s.y, 6.4, 6.4, rng.range(0, 6), ...(map.clime === 'ash' ? [.92, .84, .86] : map.clime === 'frost' ? [1.05, 1.16, 1.24] : map.clime === 'blight' ? [.86, .82, .82] : [.9, .98, .95]), 1); this.court.flush(true);
+    this.court.n = 0; map.starts.forEach((s, i) => this.court.add(W.teams[i] && W.teams[i].fac === 'rot' ? 1 : 0, s.x, 0, s.y, 6.4, 6.4, rng.range(0, 6), ...(map.clime === 'ash' ? [.92, .84, .86] : map.clime === 'frost' ? [1.05, 1.16, 1.24] : map.clime === 'blight' ? [.86, .82, .82] : [.9, .98, .95]), 1)); this.court.flush(true);
     this.fow = new Uint8Array(N * N); this.fowF = new Float32Array(N * N); if (U.uFowT.value) U.uFowT.value.dispose(); const ft = U.uFowT.value = new THREE.DataTexture(this.fow, N, N, THREE.RedFormat); ft.magFilter = ft.minFilter = THREE.LinearFilter; ft.unpackAlignment = 1; ft.needsUpdate = true;
   },
   dropTree(tile) { const L = this.treeAt.get(tile); if (!L) return; for (const s of L) { s.gone = true; if (this.sees(s.x, s.z)) this.falls.push({ s, t: 0, d: Math.random() < .5 ? -1 : 1 }); } this.treeAt.delete(tile); },
@@ -287,7 +290,7 @@ const R = {
     for (const h of W.map.heads) if (this.shows(h.x, h.y)) { const s = SPR.pithead; this.shade.add(s.sh[0], 0, h.x + .5, 0, h.y + .5, BLACK, .5); this.sprites.add(s.base[0][Math.floor(Math.max(0, now) * 5) % s.loop], h.y + .7, h.x + .5, 0, h.y + .5, WHITE); this.lamp(h.x + .5, h.y + .8, 1.6, .5, h.x); }
     for (const u of W.units) this.unit(u, t, dt, alpha);
     this.air(dt, t);
-    for (const s of W.shots) if (this.sees(s.x, s.z)) { const px = s.px ?? s.sx, py = s.py ?? s.sy, pz = s.pz ?? s.sz, dx = s.x - px, dz = s.z - pz, x = lerp(px, s.x, alpha), y = lerp(py, s.y, alpha), z = lerp(pz, s.z, alpha); this.sprites.add(SPR.shell.base[dirOf(Math.atan2(dx, dz), 16)][0], z + .4, x, y, z, WHITE, 1, .1, 1, 0, s.kind === 'rocket' ? 1.1 : 1); this.decals; }
+    for (const s of W.shots) if (this.sees(s.x, s.z)) { const px = s.px ?? s.sx, py = s.py ?? s.sy, pz = s.pz ?? s.sz, dx = s.x - px, dz = s.z - pz, x = lerp(px, s.x, alpha), y = lerp(py, s.y, alpha), z = lerp(pz, s.z, alpha); if (s.kind === 'tar') { this.sprites.add(SPR.glob[0].c, z + .4, x, y, z, WHITE, 1, 0, 1, now * 7, s.w.dmg > 90 ? 1.35 : 1); this.shade.add(SPR.glob[0].sh, 0, x, 0, z, BLACK, .5); continue; } this.sprites.add(SPR.shell.base[dirOf(Math.atan2(dx, dz), 16)][0], z + .4, x, y, z, WHITE, 1, .1, 1, 0, s.kind === 'rocket' ? 1.1 : 1); this.decals; }
     this.dead(dt, t); if (ui) ui.marks(this.marks, now);
     if (this.decals.dirty) { this.decals.dirty = false; this.decals.flush(true); } this.under.flush(); this.shade.flush(); this.pools.flush(); this.marks.flush(); this.sprites.flush(); this.over.flush(); this.top.flush(); this.fx.update(dt); this.beams.update(dt); this.gl.render(this.scene, this.eye);
   },
@@ -304,14 +307,16 @@ const R = {
   },
   /* a building is one looping sprite, plus a turning head on turrets */
   paintBuilding(b, t, col, flash, reveal, a = 1, layer = this.sprites) {
-    const S = SPR[b.type], key = b.z + b.d * .28; let f = 0; if (S.loop) { const sp = b.type === 'refinery' && b.work > W.time - 1.5 ? 13 : b.type === 'crane' ? b.q && b.q.length ? 5 : 1.6 : b.type === 'hq' ? 6 : 7; f = Math.floor(t * sp + (b.id || 0)) % S.loop; if (S.doors) { const o = b.opened ? W.time - b.opened : 9, k = o < .2 ? 1 : o < 1.9 ? 2 : o < 2.4 ? 1 : 0; f = k * S.loop + Math.floor(t * 3) % S.loop; } }
-    if (layer === this.sprites) this.shade.add(S.sh[b.face || 0], 0, b.x, 0, b.z, BLACK, .55 * reveal); layer.add(S.base[b.face || 0][f], key, b.x, 0, b.z, col, a, flash, reveal);
-    if (S.top && reveal > .6) { const k = (b.recoil || 0) ** 2, g = b.type === 'bombard' ? (k > .3 ? 1 : 0) : (b.spin || 0) * 1.6 % 1 > .5 ? 1 : 0; layer.add(S.top[dirOf(b._th, S.topDirs)][g], key + .02, b.x - Math.sin(b._th) * k * .08, S.pivot[1], b.z - Math.cos(b._th) * k * .08, col, a, flash, 1); }
+    const S = SPR[b.type], key = b.z + b.d * .28; let f = 0; if (S.grow && reveal < 1) { RotFX.grow(S, b, reveal, col, a, flash, layer, key); return; } if (S.loop) { const role = DEFS[b.type].role, sp = b.type === 'heart' ? 7 : role === 'refinery' && b.work > W.time - 1.5 ? 13 : role === 'crane' ? b.q && b.q.length ? 5 : 1.6 : role === 'hq' ? 6 : 7; f = Math.floor(t * sp + (b.id || 0)) % S.loop; if (S.doors) { const o = b.opened ? W.time - b.opened : 9, k = o < .2 ? 1 : o < 1.9 ? 2 : o < 2.4 ? 1 : 0; f = k * S.loop + Math.floor(t * 3) % S.loop; } }
+    const jolt = b._shake ? Math.max(0, 1 - (this.now - b._shake) / .7) : 0, wob = Math.sin(this.now * 46) * jolt; // a grown building shudders awake
+    if (layer === this.sprites) this.shade.add(S.sh[b.face || 0], 0, b.x, 0, b.z, BLACK, .55 * reveal); layer.add(S.base[b.face || 0][f], key, b.x, 0, b.z, col, a, flash + jolt * .3, reveal, wob * .03, 1 - wob * .03, 1 + wob * .045);
+    if (S.top && reveal > .6) { const k = (b.recoil || 0) ** 2, g = DEFS[b.type].role === 'bombard' ? (k > .3 ? 1 : 0) : (b.spin || 0) * 1.6 % 1 > .5 ? 1 : 0; layer.add(S.top[dirOf(b._th, S.topDirs)][g], key + .02, b.x - Math.sin(b._th) * k * .08, S.pivot[1], b.z - Math.cos(b._th) * k * .08, col, a, flash, 1); }
   },
   building(b, t, dt, alpha) {
     b._th = lerpAng(b.pth, b.th, alpha); const m = MODELS[b.type], dmg = 1 - b.hp / b.maxHp; if (b.spinV) { b.spin += b.spinV * dt; b.spinV = Math.max(0, b.spinV - dt * 26); }
     this.paintBuilding(b, t, TEAM_RGB[b.team], b.hitT > W.time - .07 ? .3 : -Math.max(0, dmg - .4) * .5, b.prog); if (!(this.lit(b.x, b.z) || canSee(this.human, b))) return;
-    if (b.prog >= 1) {
+    if (isRot(b)) { if (b.prog < 1) RotFX.sprouting(b, dt, m); else RotFX.standing(b, dt, m, dmg); }
+    else if (b.prog >= 1) {
       if (b.w > 2) { { const p = dockPoint(b, -.75); this.lamp(p.x, p.z, b.w * .85, .42, b.id); } if (b.def.role === 'refinery') this.lamp(b.x, b.z, 2.2, .3, b.id + 1); } else this.lamp(b.x, b.z + .4, 1.5, .25, b.id);
       this.chimneys(b, m, 0, dt, dmg > .75 ? 1.5 : 1); if (dmg > .45 && Math.random() < dt * 12 * dmg) this.burn(b.x + (Math.random() - .5) * b.w * .7, m.h * .35, b.z + (Math.random() - .5) * b.d * .5, .4 + dmg * .34); if (m.fires) for (const f of m.fires) if (Math.random() < dt * 9) this.fx.add('flame', b.x + f[0] * FACE_Z[b.face] + f[2] * FACE_X[b.face] + (Math.random() - .5) * .12, f[1] + .1, b.z - f[0] * FACE_X[b.face] + f[2] * FACE_Z[b.face], 0, .7, 0, .34, .24, .3, 1, .4, .08, 1, { heat: 1 });
     } else if (Math.random() < dt * 42) { const a = Math.random() * 4 | 0, k = Math.random() - .5, px = a < 2 ? k * b.w : (a - 2.5) * b.w, pz = a < 2 ? (a - .5) * b.d : k * b.d; this.dust(b.x + px, b.z + pz, .5); if (Math.random() < .5) this.sparks(b.x + px * .8, .3 + b.prog * m.h * .6, b.z + pz * .6, 2, 2); }
@@ -319,23 +324,26 @@ const R = {
   unit(u, t, dt, alpha) {
     const x = u._x = lerp(u.px, u.x, alpha), z = u._z = lerp(u.pz, u.z, alpha); u._y = 0; u.shown = this.shows(x, z) && (u.team === this.human || this.lit(u.x, u.z)); if (!u.shown) return;
     const h = u._h = lerpAng(u.ph, u.h, alpha); u._th = lerpAng(u.pth, u.th, alpha); if (u.spinV) { u.spin += u.spinV * dt; u.spinV = Math.max(0, u.spinV - dt * 26); }
-    const m = MODELS[u.type], veh = u.def.veh, hurt = u.hp / u.maxHp; this.paintUnit(u, x, z, h, t, u.hitT > W.time - .06 ? .55 : veh ? -Math.max(0, .5 - hurt) * .7 : 0); this.chimneys(u, m, 0, dt, u.sp > .3 ? 1.5 : .45);
+    const m = MODELS[u.type], veh = u.def.veh, hurt = u.hp / u.maxHp; u._y = u.leap ? Math.sin(Math.min(1, u.leap.k + alpha * RULES.dt / u.leap.dur) * PI) * .85 : 0; this.paintUnit(u, x, z, h, t, u.hitT > W.time - .06 ? .55 : u.tarT > W.time ? -.42 : veh ? -Math.max(0, .5 - hurt) * .7 : 0); this.chimneys(u, m, 0, dt, u.sp > .3 ? 1.5 : .45);
+    if (u.tarT > W.time || u.venom) RotFX.ailing(u, x, z, dt); if (isRot(u)) { RotFX.unit(u, x, z, dt); return; }
     if (veh && hurt < .4 && Math.random() < dt * 5) this.burn(x + (Math.random() - .5) * .4, .55, z, .26);
     if (veh && u.sp > .6) { u._trk = (u._trk || 0) + u.sp * dt; if (u._trk > (u.type === 'mech' ? .8 : .42)) { u._trk = 0; const w = u.r; if (u.type === 'mech') { const s = u._foot = -(u._foot || 1), fx = x + Math.cos(h) * s * .28, fz = z - Math.sin(h) * s * .28; this.decals.stamp(3, fx, 0, fz, .26, .3, h, .02, .03, .045, .5); Sound.at('stomp', x, z, .5); this.dust(fx, fz, .42); this.fx.add('ring', fx, .02, fz, 0, 0, 0, .3, .2, .62, .7, .62, .5, .8, { flat: .76 }); } else this.decals.stamp(5, x, 0, z, w * .72, .23, h, .02, .028, .04, .42); if (Math.random() < .35) this.dust(x - Math.sin(h) * w, z - Math.cos(h) * w, .3); } }
   },
   paintUnit(u, x, z, h, t, flash, a = 1) {
     if (a === 1 && W.map.t[cellOf(x, z)] === T.FOREST) for (let q = 0; q < 3; q++) for (let e = -1; e < 2; e++) { const L_ = this.treeAt.get(((z | 0) + q) * W.N + (x | 0) + e); if (L_) for (const s of L_) if (s.z > z - .1) s.thin = this.now + .15; }
-    const S = SPR[u.type], col = TEAM_RGB[u.team], mv = u.sp > .3, r = u.recoil, k = S.scale, L = this.sprites; let f = 0, br = 1;
-    if (S.dead) {
+    const S = SPR[u.type], col = TEAM_RGB[u.team], mv = u.sp > .3, r = u.recoil, k = S.scale, L = this.sprites, up = u._y || 0, mech = u.def.role === 'mech'; let f = 0, br = 1;
+    if (isRot(u)) { f = RotFX.pick(u, mv, r); if (!mv) br = 1 + Math.sin(t * 2.2 + u.id) * .018; }
+    else if (S.dead) {
       const walk = loopAt(u.walk, WALK.infantry, 8); br = mv ? 1 : 1 + Math.sin(t * 2.6 + u.id) * .014;
       if (u.type === 'swordsman') f = r > 0 ? (r > .82 ? 9 : r > .54 ? 10 : r > .26 ? 11 : 12) : u.charging > W.time - .2 ? (mv && walk % 4 > 1 ? 13 : walk) : mv ? walk : 8; else f = u.tgt && !mv ? (r > .66 ? 10 : r > .15 ? 11 : 9) : mv ? walk : 8;
     } else if (u.type === 'bike') f = Math.floor(u.walk * 5) % 2; else if (u.type === 'tank') f = Math.floor(u.walk * 6) % 2; else if (u.type === 'mech') f = mv ? loopAt(u.walk, WALK.mech, 8) : 8; else if (u.type === 'collector') f = u.cargo < 40 ? 0 : u.cargo < 300 ? 1 : 2;
-    const d = dirOf(h, S.dirs), jig = u.type === 'collector' && u.hs === 'dig' ? Math.sin(t * 46) * .012 : 0; this.shade.add(S.sh[d], 0, x, 0, z, BLACK, .55 * a); L.add(S.base[d][Math.abs(f)], z, x + jig, 0, z, col, a, flash, 1, 0, 1, br);
-    if (S.top) { const p = S.pivot, th = u._th, w = u.walk * 2.5, y = p[1] * k + (u.type === 'mech' && mv ? Math.abs(Math.sin(w)) * .06 - .03 : 0), q = r * r, b = u.type === 'tank' ? q * .1 : q * .03, g = u.type === 'mech' && r > .4 ? (u.shotN % 2 ? 1 : 2) : 0; L.add(S.top[dirOf(th, S.topDirs)][g], z + .015, x + Math.sin(h) * p[2] * k - Math.sin(th) * b, y, z + Math.cos(h) * p[2] * k - Math.cos(th) * b, col, a, flash); }
+    const d = dirOf(h, S.dirs), jig = u.type === 'collector' && u.hs === 'dig' ? Math.sin(t * 46) * .012 : 0; this.shade.add(S.sh[d], 0, x, 0, z, BLACK, .55 * a); L.add(S.base[d][Math.abs(f)], z, x + jig, up, z, col, a, flash, 1, 0, 1, br);
+    if (S.top) { const p = S.pivot, th = u._th, w = u.walk * 2.5, y = p[1] * k + (mech && mv ? Math.abs(Math.sin(w)) * .06 - .03 : 0), q = r * r, b = u.type === 'tank' ? q * .1 : q * .03, g = u.type === 'giant' ? r > 0 ? 1 + u.shotN % 2 : 0 : mech && r > .4 ? (u.shotN % 2 ? 1 : 2) : 0; L.add(S.top[dirOf(th, S.topDirs)][g], z + .015, x + Math.sin(h) * p[2] * k - Math.sin(th) * b, y, z + Math.cos(h) * p[2] * k - Math.cos(th) * b, col, a, flash); }
   },
   /* stratagems: the marked spot, the airship passing over, and whoever is coming down */
   air(dt, t) {
     for (const c of W.calls) { if (c.team !== this.human && !this.sees(c.x, c.z)) continue; const s = c.def, k = clamp((c.t + 0) / s.time, 0, 1), col = TEAM_RGB[c.team], blink = .6 + .4 * Math.sin(t * (6 + k * 10)); this.marks.add(6, c.x, 0, c.z, s.r * 1.1, s.r * 1.1, t * .5, ...(s.crew ? col : [1, .32, .14]), .95 * blink); if (k < 1) this.marks.add(6, c.x, 0, c.z, s.r * (2.4 - 1.3 * k), s.r * (2.4 - 1.3 * k), -t, ...col, .7); this.marks.add(7, c.x, 0, c.z, .55, .55, t, ...col, .9); }
+    for (const c of W.calls) if (c.team === this.human || this.sees(c.x, c.z)) { if (c.def.dig) RotFX.digging(c, dt); else if (c.def.dur) RotFX.smog(c, dt); }
     this.flights = this.flights.filter(f => (f.t = W.time - f.at + (t - W.time)) < f.s.time + 3.4 && f.t > -1);
     for (const f of this.flights) {
       const s = f.s, V = 6.4, H = 5.6, rel = s.crew ? s.time - 1.25 : s.time + .4, d = (f.t - rel) * V, sn = Math.sin(f.h), cs = Math.cos(f.h), x = f.x + sn * d, z = f.z + cs * d, S = SPR.airship, dir = dirOf(f.h, S.dirs), col = TEAM_RGB[f.team];
@@ -344,11 +352,12 @@ const R = {
     }
   },
   dead(dt, t) {
+    if (this.wilts.length) RotFX.wilting(dt);
     this.corpses = this.corpses.filter(c => (c.t += dt) < c.life);
     for (const c of this.corpses) if (this.sees(c.x, c.z)) { const a = 1 - smooth(c.life - 1.2, c.life, c.t), S = SPR[c.type], col = TEAM_RGB[c.team];
       if (c.veh) { c.ent._th = c.ent.th + c.roll; this.paintUnit(c.ent, c.x, c.z, c.h, 0, -1, a); if (Math.random() < dt * 8 * a) this.burn(c.x + (Math.random() - .5) * .5, .3, c.z, .4); }
-      else { const d = dirOf(c.h, S.dirs), q = c.t / .16; if (q < 1) this.sprites.add(S.base[d][8], c.z, c.x, 0, c.z, col, 1, .5 * (1 - q), 1, (Math.sin(c.h) > 0 ? -1 : 1) * q * .9); else this.under.add(S.dead[d], 0, c.x, 0, c.z, col, a, -.4); } }
-    this.debris = this.debris.filter(d => (d.t += dt) < d.life); for (const d of this.debris) { d.vy -= 9 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; if (d.y < .06) { d.y = .06; d.vy *= -.35; d.vx *= .5; d.vz *= .5; d.w *= .5; } d.a += d.w * dt; if (d.fire && d.y > .1 && Math.random() < dt * 20) this.smoke(d.x, d.y, d.z, .16, .5); this.sprites.add(SPR.chunk.base[dirOf(d.a, 8)][0], d.z, d.x, d.y, d.z, WHITE, 1 - smooth(d.life - .5, d.life, d.t), -.4, 1, d.a * .7, d.s); }
+      else { const d = dirOf(c.h, S.dirs), q = c.t / .16; if (q < 1 && !S.top) this.sprites.add(S.base[d][Math.min(8, S.base[d].length - 1)], c.z, c.x, 0, c.z, col, 1, .5 * (1 - q), 1, (Math.sin(c.h) > 0 ? -1 : 1) * q * .9); else this.under.add(S.dead[d], 0, c.x, 0, c.z, col, a, -.4); } }
+    this.debris = this.debris.filter(d => (d.t += dt) < d.life); for (const d of this.debris) { d.vy -= 9 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; if (d.y < .06) { d.y = .06; d.vy *= -.35; d.vx *= .5; d.vz *= .5; d.w *= .5; } d.a += d.w * dt; if (d.fire && d.y > .1 && Math.random() < dt * 20) this.smoke(d.x, d.y, d.z, .16, .5); this.sprites.add(d.husk >= 0 ? SPR.husk[d.husk].c : SPR.chunk.base[dirOf(d.a, 8)][0], d.z, d.x, d.y, d.z, WHITE, 1 - smooth(d.life - .5, d.life, d.t), -.4, 1, d.a * .7, d.s); }
     this.blasts = this.blasts.filter(b => { b.t -= dt; if (b.t > 0) return true; b.f(); return false; });
   },
   ghost(type, x, z, ok, face) { const d = BUILDINGS[type]; this.paintBuilding({ type, face, x, z, d: d.h, _th: 0, id: 0 }, 0, ok ? [.3, 1, .72] : [1, .24, .18], 2, 1, .92, this.over); },
@@ -387,7 +396,7 @@ const R = {
 const GameFX = {
   muzzle: u => R.muzzle(u),
   shoot(u, wi, t) {
-    if (!R.sees(u.x, u.z) && !R.sees(t.x, t.z)) return; const w = u.def.weapons[wi], m = R.muzzle(u), F = R.fx; if (!m) return; const s = Math.sin(u.th), c = Math.cos(u.th), rnd = () => Math.random() - .5, rot = Math.atan2(c * VIEW.S, s);
+    if (!R.sees(u.x, u.z) && !R.sees(t.x, t.z)) return; const w = u.def.weapons[wi], m = R.muzzle(u), F = R.fx; if (!m) return; if (isRot(u)) { RotFX.shoot(u, w, t); return; } const s = Math.sin(u.th), c = Math.cos(u.th), rnd = () => Math.random() - .5, rot = Math.atan2(c * VIEW.S, s);
     const flash = (z, n) => { F.add('spark', m.x + s * z * .7, m.y, m.z + c * z * .7, s * n, 0, c * n, .08, z, z * .6, 1, .55, .1, 1, { heat: 1, drag: 0 }); F.add('star', m.x + s * z * .3, m.y, m.z + c * z * .3, 0, 0, 0, .07, z * .8, z * .5, 1, .7, .2, 1, { heat: 1 }); };
     if (w.kind === 'gat' || w.kind === 'bullet') {
       const ty = t.bld ? .8 + rnd() * .8 : .45 + rnd() * .3, tx = t.x + rnd() * t.r, tz = t.z + rnd() * t.r, fl = w.kind === 'bullet'; R.beams.add(m.x, m.y, m.z, tx, ty, tz, fl ? .06 : .045, 1, .6, .14, fl ? .14 : .1); flash(fl ? .3 : .22, 9); u.spinV = 24;
@@ -399,28 +408,29 @@ const GameFX = {
       if (w.kind === 'rocket') for (let i = 0; i < 3; i++) R.steam(u.x - s * .4, m.y, u.z - c * .4, .26); Sound.at(w.kind === 'rocket' ? 'rocket' : 'cannon', u.x, u.z, u.bld ? .95 : .8);
     }
   },
-  swing(u, t) { if (!R.sees(u.x, u.z)) return; const a = Math.atan2(t.z - u.z, t.x - u.x), x = lerp(u.x, t.x, .5), z = lerp(u.z, t.z, .5); R.fx.add('slash', x, .5, z, Math.cos(a) * 1.2, 0, Math.sin(a) * 1.2, .16, .46, .72, 1, .5, .14, 1, { heat: 1, rot: a, flat: .8 }); R.sparks(lerp(u.x, t.x, .8), .55, lerp(u.z, t.z, .8), t.def.armor === 'flesh' ? 2 : 6, 3, .08); if (Math.random() < .5) R.steam(u.x, .9, u.z, .15, .4); Sound.at('sword', u.x, u.z, .42); },
+  swing(u, t, rush) { if (!R.sees(u.x, u.z)) return; if (isRot(u)) { RotFX.swing(u, t, rush); return; } const a = Math.atan2(t.z - u.z, t.x - u.x), x = lerp(u.x, t.x, .5), z = lerp(u.z, t.z, .5); R.fx.add('slash', x, .5, z, Math.cos(a) * 1.2, 0, Math.sin(a) * 1.2, .16, .46, .72, 1, .5, .14, 1, { heat: 1, rot: a, flat: .8 }); R.sparks(lerp(u.x, t.x, .8), .55, lerp(u.z, t.z, .8), t.def.armor === 'flesh' ? 2 : 6, 3, .08); if (Math.random() < .5) R.steam(u.x, .9, u.z, .15, .4); Sound.at('sword', u.x, u.z, .42); },
   steam(u) { if (!R.sees(u.x, u.z)) return; for (let i = 0; i < 3; i++) { const a = Math.random() * TAU; R.fx.add('puff', u.x + Math.sin(a) * .4, .6, u.z + Math.cos(a) * .4, Math.sin(a) * 4.6, .2, Math.cos(a) * 4.6, .5, .16, .55, .85, .92, .94, .95, { drag: 2.2 }); } Sound.at('steam', u.x, u.z, .3); },
-  shotFlies(s) { if (!R.sees(s.x, s.z)) return; if (s.kind === 'rocket') { R.smoke(s.x, s.y, s.z, .2, .5, .1); R.fx.add('flame', s.x, s.y, s.z, 0, 0, 0, .1, .16, .1, 1, .4, .06, 1, { heat: 1 }); } else if (Math.random() < .5) R.steam(s.x, s.y, s.z, .1, .3); },
-  impact(s) { R.boom(s.tx, s.t && s.t.bld ? .9 : .15, s.tz, s.kind === 'rocket' ? .55 : s.w.dmg > 90 ? .74 : .62); },
+  flame(u, a) { RotFX.flame(u, a); }, leap(u) { RotFX.leap(u); }, rush(u) { RotFX.rush(u); },
+  shotFlies(s) { if (!R.sees(s.x, s.z)) return; if (s.kind === 'tar') RotFX.tarFlies(s); else if (s.kind === 'rocket') { R.smoke(s.x, s.y, s.z, .2, .5, .1); R.fx.add('flame', s.x, s.y, s.z, 0, 0, 0, .1, .16, .1, 1, .4, .06, 1, { heat: 1 }); } else if (Math.random() < .5) R.steam(s.x, s.y, s.z, .1, .3); },
+  impact(s) { if (s.kind === 'tar') RotFX.splat(s); else R.boom(s.tx, s.t && s.t.bld ? .9 : .15, s.tz, s.kind === 'rocket' ? .55 : s.w.dmg > 90 ? .74 : .62); },
   dig(u) { if (Math.random() < .3 && R.sees(u.x, u.z)) { const x = u.x + Math.sin(u.h) * 1.05, z = u.z + Math.cos(u.h) * 1.05; R.smoke(x, .15, z, .22, .6, .5); if (Math.random() < .5) R.sparks(x, .3, z, 3, 2.4, .07); if (Math.random() < .12) Sound.at('dig', x, z, .22); } },
   unload(u, r) { if (Math.random() < .3 && R.sees(u.x, u.z)) { const p = dockPoint(r, -1.35, (Math.random() - .5) * .8); R.smoke(p.x, 1.15, p.z, .24, .7); } if (u.team === R.human && Math.random() < .06) Sound.at('coin', u.x, u.z, .16); },
   fell(x, z) { if (R.sees(x, z)) { for (let i = 0; i < 3; i++) R.dust(x, z, .4); Sound.at('crack', x, z, .4); } },
   unitDies(u) {
-    if (!R.sees(u.x, u.z)) return;
+    if (!R.sees(u.x, u.z)) return; if (isRot(u)) { RotFX.unitDies(u); return; }
     if (u.def.veh) { const s = u.type === 'mech' ? 1.5 : u.type === 'bike' ? .75 : 1; R.boom(u.x, .4, u.z, s); R.scrap(u.x, .6, u.z, 4 + s * 6, 3); u._th = u.th; u.sp = 0; u.recoil = 0; if (u.type === 'mech') R.blasts.push({ t: .35, f: () => R.boom(u.x + .5, 1.1, u.z, 1) }); R.corpses.push({ type: u.type, team: u.team, x: u.x, z: u.z, h: u.h, ent: u, t: 0, veh: true, life: 7, roll: (Math.random() - .5) * 1.4 }); }
     else { R.steam(u.x, .6, u.z, .4); if (u.type === 'trooper') { R.boom(u.x, .4, u.z, .45); R.scrap(u.x, .6, u.z, 3, 2); } else Sound.at('fall', u.x, u.z, .3); R.corpses.push({ type: u.type, team: u.team, x: u.x, z: u.z, h: u.h, t: 0, life: 7 }); }
   },
   buildingDies(b) {
-    if (!R.shows(b.x, b.z)) return; const n = 5 + b.w * 2, h = MODELS[b.type].h; R.boom(b.x, .8, b.z, 1.7); R.scrap(b.x, 1.2, b.z, 14, 4.6);
+    if (isRot(b)) { RotFX.wither(b); return; } if (!R.shows(b.x, b.z)) return; const n = 5 + b.w * 2, h = MODELS[b.type].h; R.boom(b.x, .8, b.z, 1.7); R.scrap(b.x, 1.2, b.z, 14, 4.6);
     for (let i = 0; i < n; i++) R.blasts.push({ t: i * .13 + Math.random() * .1, f: () => { const x = b.x + (Math.random() - .5) * b.w, z = b.z + (Math.random() - .5) * b.d; R.boom(x, Math.random() * h * .4, z, .85 + Math.random() * .6, i % 2); R.scrap(x, 1, z, 3, 3.4); for (let k = 0; k < 3; k++) R.smoke(x, .3, z, .95, 2.4, .6); } });
     for (let i = 0; i < 5; i++) R.decals.stamp(0, b.x + (Math.random() - .5) * b.w * .7, 0, b.z + (Math.random() - .5) * b.d * .7, b.w * .42, b.d * .42, Math.random() * 6, .018, .022, .034, .85);
   },
-  placed(b) { for (let i = 0; i < 14; i++) R.dust(b.x + (Math.random() - .5) * b.w, b.z + (Math.random() - .5) * b.d, .7); Sound.at('place', b.x, b.z, .8); },
-  called(c) { R.flights.push({ x: c.x, z: c.z, h: c.h, team: c.team, s: c.def, at: W.time, t: 0 }); const w = W; R.blasts.push({ t: Math.max(0, c.def.time - 1.7), f: () => { if (W === w) Sound.at('engine', c.x, c.z, .7); } }); if (!c.def.crew) R.blasts.push({ t: c.def.time - .75, f: () => { if (W === w) Sound.at('whistle', c.x, c.z, .7); } }); },
-  landed(u) { if (!R.sees(u.x, u.z)) return; for (let i = 0; i < 4; i++) R.dust(u.x, u.z, .45); R.steam(u.x, .5, u.z, .35, .6); Sound.at('fall', u.x, u.z, .5); },
+  placed(b) { if (isRot(b)) R.decals.stamp(8, b.x, 0, b.z, b.w * .72, b.d * .72, b.id, .02, .02, .025, .9); for (let i = 0; i < 14; i++) R.dust(b.x + (Math.random() - .5) * b.w, b.z + (Math.random() - .5) * b.d, .7); Sound.at(isRot(b) ? 'creak' : 'place', b.x, b.z, .8); },
+  called(c) { if (c.def.dig || c.def.dur) { if (R.sees(c.x, c.z)) { R.decals.stamp(8, c.x, 0, c.z, 1.5, 1.4, c.h, .02, .02, .025, .9); Sound.at(c.def.dig ? 'growl' : 'hiss', c.x, c.z, .8); } return; } R.flights.push({ x: c.x, z: c.z, h: c.h, team: c.team, s: c.def, at: W.time, t: 0 }); const w = W; R.blasts.push({ t: Math.max(0, c.def.time - 1.7), f: () => { if (W === w) Sound.at('engine', c.x, c.z, .7); } }); if (!c.def.crew) R.blasts.push({ t: c.def.time - .75, f: () => { if (W === w) Sound.at('whistle', c.x, c.z, .7); } }); },
+  landed(u) { if (!R.sees(u.x, u.z)) return; if (isRot(u)) { RotFX.dirt(u.x, u.z, 3, .4); return; } for (let i = 0; i < 4; i++) R.dust(u.x, u.z, .45); R.steam(u.x, .5, u.z, .35, .6); Sound.at('fall', u.x, u.z, .5); },
   bomb(x, z) { if (!R.sees(x, z)) return; R.beams.add(x - .25, 5, z - .1, x, .1, z, .07, 1, .7, .3, .12); R.boom(x, .2, z, 1.05); R.scrap(x, .5, z, 2, 3); },
-  raised(b) { if (R.sees(b.x, b.z)) for (let i = 0; i < 8; i++) R.steam(b.x + (Math.random() - .5) * b.w, .3, b.z + (Math.random() - .5) * b.d, .5, 1); if (b.team === R.human) Sound.at('clank', b.x, b.z, .7); },
-  sold(b) { for (let i = 0; i < 14; i++) R.dust(b.x + (Math.random() - .5) * b.w, b.z + (Math.random() - .5) * b.d, .8); R.scrap(b.x, .8, b.z, 8, 2.6); Sound.at('clank', b.x, b.z, .9); },
+  raised(b) { if (isRot(b)) { RotFX.raised(b); return; } if (R.sees(b.x, b.z)) for (let i = 0; i < 8; i++) R.steam(b.x + (Math.random() - .5) * b.w, .3, b.z + (Math.random() - .5) * b.d, .5, 1); if (b.team === R.human) Sound.at('clank', b.x, b.z, .7); },
+  sold(b) { if (isRot(b)) { RotFX.wither(b, true); return; } for (let i = 0; i < 14; i++) R.dust(b.x + (Math.random() - .5) * b.w, b.z + (Math.random() - .5) * b.d, .8); R.scrap(b.x, .8, b.z, 8, 2.6); Sound.at('clank', b.x, b.z, .9); },
   underAttack() {}, ready() {}, structureReady() {}, eliminated() {}, over() {},
 };

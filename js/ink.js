@@ -95,20 +95,20 @@ const Ink = {
   },
   /* a model becomes one instanced mesh per part */
   set(name, model) {
-    if (this.sets[name]) return this.sets[name]; const grp = new THREE.Group(), parts = model.parts.map(p => { const g = p.geo.build(); g.computeBoundingBox(); const m = new THREE.InstancedMesh(g, this.plate, p.at.length); m.frustumCulled = false; grp.add(m); return { ...p, m, bb: g.boundingBox, world: new THREE.Matrix4() }; });
+    if (this.sets[name]) return this.sets[name]; const grp = new THREE.Group(), parts = model.parts.map(p => { const g = p.geo.build(), m = new THREE.InstancedMesh(g, this.plate, p.at.length); m.frustumCulled = false; grp.add(m); return { ...p, m, bb: hullOf(g), world: new THREE.Matrix4() }; });
     return this.sets[name] = { parts, grp };
   },
   drop(name) { const s = this.sets[name]; if (!s) return; for (const p of s.parts) { p.m.geometry.dispose(); p.m.dispose(); } delete this.sets[name]; },
   /* place the parts; returns the sprite's bounds on screen, in tiles */
   pose(j) {
     const s = j.set; for (let i = 0; i < s.parts.length; i++) setPose(i); if (j.pose) j.pose(setPose, j.e, 2.2, j.h, 0);
-    _e.set(j.tilt || 0, j.h, 0, 'YXZ'); _q.setFromEuler(_e); _root.compose(_v.set(0, 0, 0), _q, _s.set(j.scale, j.scale, j.scale)); if (j.pivot) _root.multiply(_w2.makeTranslation(-j.pivot[0], -j.pivot[1], -j.pivot[2]));
+    _e.set(j.tilt || 0, j.h, j.roll || 0, 'YXZ'); _q.setFromEuler(_e); _root.compose(_v.set(0, 0, 0), _q, _s.set(j.scale, j.scale, j.scale)); if (j.pivot) _root.multiply(_w2.makeTranslation(-j.pivot[0], -j.pivot[1], -j.pivot[2]));
     const sp = Math.sin(j.pitch), cp = Math.cos(j.pitch); let x0 = 9e9, x1 = -9e9, y0 = 9e9, y1 = -9e9;
     s.parts.forEach((p, i) => {
       const k = i * 7, base = p.parent < 0 ? _root : s.parts[p.parent].world, sc = PV[k + 6], on = !j.only || j.only.includes(i); p.m.visible = on; _e.set(PV[k], PV[k + 1], PV[k + 2], 'YXZ'); _q.setFromEuler(_e); _s.set(sc, sc, sc);
       p.at.forEach((a, n) => {
         _loc.compose(_v.set(a[0] + PV[k + 3], a[1] + PV[k + 4], a[2] + PV[k + 5]), _q, _s); p.world.multiplyMatrices(base, _loc); p.m.setMatrixAt(n, p.world); if (!on) return;
-        for (let c = 0; c < 8; c++) { _v.set(c & 1 ? p.bb.max.x : p.bb.min.x, c & 2 ? p.bb.max.y : p.bb.min.y, c & 4 ? p.bb.max.z : p.bb.min.z).applyMatrix4(p.world); if (j.shadow) { const q = Math.max(0, _v.y); _v.x += q * .72 / .62; _v.y = 0; } const X = _v.x, Y = _v.z * sp - _v.y * cp; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
+        const H = p.bb; for (let c = 0; c < H.length; c += 3) { _v.set(H[c], H[c + 1], H[c + 2]).applyMatrix4(p.world); if (j.shadow) { const q = Math.max(0, _v.y); _v.x += q * .72 / .62; _v.y = 0; } const X = _v.x, Y = _v.z * sp - _v.y * cp; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
       }); p.m.instanceMatrix.needsUpdate = true;
     });
     return [x0, y0, x1, y1];
@@ -139,12 +139,13 @@ const Ink = {
   plan() {
     const P = this.px, dirs = (n, f) => Array.from({ length: n }, (_, i) => f(i / n * TAU));
     for (const t in ART) {
-      const a = ART[t], set = this.set(t, MODELS[t]), pose = a.loop ? null : POSE[t], S = SPR[t] = { dirs: a.dirs, topDirs: a.topDirs || a.dirs, scale: a.scale || 1, pivot: a.pivot, loop: a.loop, doors: a.doors }, o = { set, scale: a.scale || 1, pitch: a.pitch || VIEW.pitch };
+      const a = ART[t], set = this.set(t, MODELS[t]), pose = a.loop ? null : POSE[t], S = SPR[t] = { dirs: a.dirs, topDirs: a.topDirs || a.dirs, scale: a.scale || 1, pivot: a.pivot, loop: a.loop, doors: a.doors }, o = { set, scale: a.scale || 1, pitch: a.pitch || VIEW.pitch }, still0 = ent();
+      if (a.grow) S.grow = dirs(a.dirs, h => Array.from({ length: GROWN }, (_, i) => this.job({ ...o, px: P * .66, h, pose: s => { a.loop ? LOOP[t](s, 0, 0) : pose(s, still0); a.grow.forEach((win, p) => { const k = growPart((i + .6) / GROWN, win); PV[p * 7 + 6] *= k; if (set.parts[p].parent < 0) PV[p * 7 + 1] += (1 - k) * 1.5; }); } })));
       if (a.loop) { S.base = dirs(a.dirs, h => (a.doors || [0]).flatMap(d => Array.from({ length: a.loop }, (_, i) => this.job({ ...o, h, pose: s => LOOP[t](s, i / a.loop, d) })))); S.sh = dirs(a.dirs, h => this.job({ ...o, h, pose: s => LOOP[t](s, 0, 0), shadow: 1, px: P * .5 })); continue; }
       const F = a.frames(); S.base = dirs(a.dirs, h => F.map(e => this.job({ ...o, pose, e: { ...e, _th: h }, h: a.bld ? 0 : h, only: a.base })));
       S.sh = dirs(a.bld ? 1 : a.dirs, h => this.job({ ...o, pitch: VIEW.pitch, pose, e: { ...F[Math.min(8, F.length - 1)], _th: h }, h: a.bld ? 0 : h, shadow: 1, px: P * .5 }));
       if (a.top) { const T_ = a.tops(); S.top = dirs(S.topDirs, h => T_.map(e => this.job({ ...o, pose, e: { ...e, _th: h }, h: a.bld ? 0 : h, only: a.top, pivot: a.pivot }))); }
-      if (a.foot) S.dead = dirs(a.dirs, h => this.job({ ...o, pitch: VIEW.pitch, pose, e: ent({ walk: .12, sp: 1.2 }), h, tilt: -1.45 }));
+      if (a.foot) S.dead = dirs(a.dirs, h => this.job({ ...o, pitch: VIEW.pitch, pose, e: ent({ walk: .12, sp: 1.2, _th: h }), h, ...(a.side ? { roll: 1.4 } : { tilt: -1.45 }) }));
     }
     const still = (key, list, scale = 1) => { SPR[key] = list.map((m, i) => { const set = this.set(key + i, { parts: [part(m)] }); return { c: this.job({ set, scale }), sh: this.job({ set, scale, shadow: 1, px: P * .5 }) }; }); };
     still('conifer', [conifer(1), conifer(2), conifer(3), conifer(4)]); still('oak', [oak(1), oak(2), oak(3), oak(4)]); still('snag', [snag(1), snag(2), snag(3)]);
@@ -152,6 +153,7 @@ const Ink = {
     still('char', [1, 2, 3, 4, 5].map(charred)); still('stump', [1, 2, 3, 4].map(stump)); still('log', [1, 2, 3].map(log)); still('ruin', ruin()); still('chute', [chute()]);
     still('snowfir', [1, 2, 3, 4].map(snowFir)); still('snowsnag', [1, 2].map(i => snowed(snag(i), .5))); still('snowcrag', [1, 2, 3, 4, 5, 6].map(i => snowed(crag(i, 1), .2, .5))); still('snowstone', [1, 2, 3, 4].map(i => snowed(crag(i + 20, 0), .16, .1)));
     SPR.shell = { dirs: 16, base: dirs(16, h => [this.job({ set: this.set('shell', { parts: [part(G().cyl('brass', .03, .085, .26, 0, 0, 0, PI / 2).cyl('iron', .085, .085, .14, 0, 0, -.16, PI / 2))] }), h, scale: 1.2 })]) };
+    still('glob', [G().blob('tar', .15, .15, .15, 0, 0, 0, 'glob', .3, 10).blob('furnace', .1, .1, .1, .05, .07, .05, 'glob2', .4, 8).blob('furnace', .07, .07, .07, -.08, -.03, .07, 'glob3', .4, 7)], 1.15); still('husk', [1, 2, 3].map(i => { const g = G(), r = new RNG('husk' + i); for (let k = 0; k < 4; k++) g.tube(k % 2 ? 'rotL' : 'rotD', [[r.range(-.12, .12), r.range(-.05, .1), r.range(-.12, .12)], [r.range(-.16, .16), r.range(.02, .16), r.range(-.16, .16)], [r.range(-.2, .2), r.range(0, .2), r.range(-.2, .2)]], .06, .012, 6); return g; }));
     SPR.chunk = { dirs: 8, base: dirs(8, h => [this.job({ set: this.set('chunk', { parts: [part(chunk())] }), h, tilt: h })]) };
   },
   async bake(progress) {
@@ -171,7 +173,7 @@ const Ink = {
   portraits(colour) {
     const r = this.gl, W_ = 232, H_ = 168, rt = new THREE.WebGLRenderTarget(BLOCK, BLOCK, { depthBuffer: false }), out = {}, team = colour, buf = new Uint8Array(BLOCK * BLOCK * 4);
     for (const k in DEFS) {
-      const a = ART[k], d = DEFS[k], set = this.sets[k], h = d.bld ? 0 : k === 'rifleman' ? .55 : .62, e = ent({ _th: d.bld ? .5 : h, cargo: 500, tgt: 1, walk: .2 }), pose = a.loop ? s => LOOP[k](s, .1, 0) : POSE[k]; if (k === 'swordsman') e.recoil = .95; if (k === 'mech') { e.sp = 1; e.walk = .9; }
+      const a = ART[k], d = DEFS[k], set = this.sets[k], h = d.bld ? 0 : k === 'rifleman' ? .55 : .62, e = ent({ _th: d.bld ? .5 : h, cargo: 500, tgt: 1, walk: .2, ...POSTER[k] }), pose = a.loop ? s => LOOP[k](s, .1, 0) : POSE[k];
       const j = { set, h, e, pose, pitch: d.bld ? .52 : .36, scale: 1, px: 100, cell: {} }, b = this.pose(j); j.px = Math.min((W_ - 20) / (b[2] - b[0]), (H_ - (d.bld ? 18 : 8)) / (b[3] - b[1]) * (d.bld ? 1 : 1.12)); this.x = this.y = this.row = this.block = 0; this.fit(j); this.printBlock([j], rt, 0, 0, 0); const [, , w, hh] = j.px_; r.readRenderTargetPixels(rt, 0, 0, w, hh, buf);
       const c = document.createElement('canvas'); c.width = w; c.height = hh; const g = c.getContext('2d'), im = g.createImageData(w, hh);
       for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) { const s = ((hh - 1 - y) * w + x) * 4, t = (y * w + x) * 4, A = buf[s + 3]; if (!A) continue; const f = 255 / A, R_ = buf[s] * f, G_ = buf[s + 1] * f, B_ = buf[s + 2] * f, q = Math.max(0, Math.min(R_, B_) - G_); im.data[t] = R_ - q + q * team[0]; im.data[t + 1] = G_ + q * team[1]; im.data[t + 2] = B_ - q + q * team[2]; im.data[t + 3] = A; }
@@ -180,12 +182,16 @@ const Ink = {
     rt.dispose(); return out;
   },
   poster(spr, d, w, h, key) {
-    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), rng = new RNG(key), hot = d.bld ? ['#1d5a5c', '#0c2a31', '#3f8f86'] : d.veh ? ['#a5401c', '#45140f', '#e8862e'] : ['#8c2b2b', '#33101b', '#d9693a']; g.fillStyle = hot[1]; g.fillRect(0, 0, w, h);
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), rng = new RNG(key), hot = d.fac === 'rot' ? d.bld ? ['#41562a', '#141d10', '#8a9c3c'] : d.veh ? ['#5c2f55', '#210f22', '#a8587c'] : ['#5f5a22', '#211d0c', '#b0a03e'] : d.bld ? ['#1d5a5c', '#0c2a31', '#3f8f86'] : d.veh ? ['#a5401c', '#45140f', '#e8862e'] : ['#8c2b2b', '#33101b', '#d9693a']; g.fillStyle = hot[1]; g.fillRect(0, 0, w, h);
     const cx = w * .5, cy = h * .62; g.fillStyle = hot[0]; for (let i = 0; i < 13; i++) { const a = i / 13 * TAU + rng.range(-.08, .08), b = a + rng.range(.14, .3); g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * 300, cy + Math.sin(a) * 300); g.lineTo(cx + Math.cos(b) * 300, cy + Math.sin(b) * 300); g.fill(); }
     g.fillStyle = hot[2]; g.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * TAU, r = h * (.36 + rng.range(-.035, .035)); g.lineTo(cx + Math.cos(a) * r * 1.25, cy - h * .08 + Math.sin(a) * r); } g.fill();
     g.fillStyle = '#070a0f'; g.beginPath(); g.moveTo(0, h); g.lineTo(0, h * .86); for (let i = 0; i <= 14; i++) g.lineTo(i / 14 * w, h * (.84 + rng.range(-.035, .045))); g.lineTo(w, h); g.fill();
     g.drawImage(spr, (w - spr.width) / 2, d.bld ? h - spr.height - 4 : Math.min(8, h - spr.height + 12)); for (let i = 0; i < 26; i++) { g.fillStyle = i % 3 ? '#ffb04a' : '#fff0c0'; const s = rng.range(.6, 2); g.fillRect(rng.range(0, w), rng.range(0, h), s, s); } return c.toDataURL('image/jpeg', .9);
   },
 };
+const POSTER = { swordsman: { recoil: .95 }, mech: { sp: 1, walk: .9 }, thornling: { recoil: .86 }, hound: { sp: 3, walk: 1.9 }, giant: { recoil: 1, shotN: 1 } }; // what each one is caught doing on its card
+/* the outermost points of a shape, so every sprite is cut tight around it */
+const RAYS = Array.from({ length: 160 }, (_, i) => { const y = 1 - (i + .5) / 80, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [Math.cos(a) * r, y, Math.sin(a) * r]; });
+function hullOf(g) { const P = g.attributes.position.array, S = new Set(), n = P.length; for (const [x, y, z] of RAYS) { let b = 0, m = -1e9; for (let i = 0; i < n; i += 3) { const d = P[i] * x + P[i + 1] * y + P[i + 2] * z; if (d > m) { m = d; b = i; } } S.add(b); } return Float32Array.from([...S].flatMap(i => [P[i], P[i + 1], P[i + 2]])); }
 const PV = new Float32Array(16 * 7), _root = new THREE.Matrix4(), _loc = new THREE.Matrix4(), _w2 = new THREE.Matrix4();
 const setPose = (i, rx = 0, ry = 0, rz = 0, ox = 0, oy = 0, oz = 0, s = 1) => { i *= 7; PV[i] = rx; PV[i + 1] = ry; PV[i + 2] = rz; PV[i + 3] = ox; PV[i + 4] = oy; PV[i + 5] = oz; PV[i + 6] = s; };
