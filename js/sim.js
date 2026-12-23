@@ -7,6 +7,7 @@ const NOFX = new Proxy({}, { get: () => () => {} });
 let FX = NOFX;                                            // visual/audio hooks, replaced by the renderer
 
 const PASS = { foot: 1, wheel: 2, mech: 4 };
+const CAMP = { makes: 'works' };                          // a side that has lost every builder can still raise a new headquarters
 const COS30 = Exact.cos(.55), SIN30 = Exact.sin(.55);
 
 function newWorld(map, opts = {}) {
@@ -15,11 +16,11 @@ function newWorld(map, opts = {}) {
     map, N, time: 0, tick: 0, nextId: 1, byId: new Map(), units: [], blds: [], shots: [], corpses: [],
     occ: new Int32Array(NN), pass: new Uint8Array(NN), tight: new Uint8Array(NN), claims: new Int16Array(NN),
     teams: map.starts.map((_, i) => ({
-      id: i, credits: opts.credits ?? RULES.credits, income: 1, seen: new Uint8Array(NN), vis: new Uint8Array(NN), ghosts: [],
-      q: { works: [], infantry: [], vehicles: [] }, ready: null, primary: {}, out: false,
-      stats: { built: 0, lost: 0, kills: 0, coal: 0, razed: 0 }, lastHit: null, broke: -99,
+      id: i, fac: opts.facs && FACTIONS[opts.facs[i]] ? opts.facs[i] : 'iron', credits: opts.credits ?? RULES.credits, income: 1, seen: new Uint8Array(NN), vis: new Uint8Array(NN), ghosts: [],
+      cp: opts.cp || 0, camp: { id: 0, camp: true, team: i, def: CAMP, q: [], ready: null }, out: false,
+      stats: { built: 0, lost: 0, kills: 0, coal: 0, razed: 0, called: 0 }, lastHit: null, broke: -99,
     })),
-    pathQ: [], over: null, human: opts.human ?? -1, coalList: [], coalDirty: true, terrainDirty: [], ais: [], demo: !!opts.demo, reveal: !!opts.demo,
+    pathQ: [], calls: [], over: null, human: opts.human ?? -1, coalList: [], coalDirty: true, terrainDirty: [], ais: [], demo: !!opts.demo, reveal: !!opts.demo,
     cell: 4, gridW: Math.ceil(N / 4), rng: new RNG(map.seed + 'sim'),
   };
   W.head = new Int32Array(W.gridW * W.gridW); W.link = [];
@@ -198,11 +199,11 @@ function faceCoal(ix, iz, w, h) {
   return best;
 }
 function spawnBuilding(team, type, ix, iz, instant) {
-  const d = BUILDINGS[type], N = W.N, face = type === 'refinery' ? faceCoal(ix, iz, d.w, d.h) : 0;
+  const d = BUILDINGS[type], N = W.N, face = d.role === 'refinery' ? faceCoal(ix, iz, d.w, d.h) : 0;
   const b = {
     id: W.nextId++, bld: true, type, def: d, team, face, ix, iz, w: d.w, d: d.h, x: ix + d.w / 2, z: iz + d.h / 2, r: Math.max(d.w, d.h) / 2,
     hp: instant ? d.hp : d.hp * .35, maxHp: d.hp, prog: instant ? 1 : 0, h: 0, th: 0, pth: 0, tgt: null, cd: d.weapons.map(() => 0), think: 0,
-    recoil: 0, spin: 0, shotN: 0, rally: null, known: W.teams.map(q => q.id === team), hitT: -99, repair: false, work: 0, dock: 0, born: W.time,
+    recoil: 0, spin: 0, shotN: 0, rally: null, known: W.teams.map(q => q.id === team), hitT: -99, repair: false, work: 0, dock: 0, born: W.time, q: [], ready: null,
   };
   for (let y = iz; y < iz + d.h; y++) for (let x = ix; x < ix + d.w; x++) W.occ[y * N + x] = b.id;
   W.blds.push(b); W.byId.set(b.id, b);
@@ -210,8 +211,9 @@ function spawnBuilding(team, type, ix, iz, instant) {
   return b;
 }
 function finishBuilding(b) {
-  if (b.type === 'refinery') {
-    const p = dockPoint(b, .8), u = spawnUnit(b.team, 'collector', p.x, p.z, FACE_H[b.face]);
+  W.teams[b.team].cp += b.def.cost * RULES.cpMake;
+  if (b.def.role === 'refinery') {
+    const p = dockPoint(b, .8), u = spawnUnit(b.team, kindOf(b.team, 'collector'), p.x, p.z, FACE_H[b.face]);
     FX.ready(u);
   }
 }
@@ -350,8 +352,9 @@ function hurt(t, dmg, from, weapon) {
   if (t.dead) return;
   let m = weapon ? weapon.mult[t.def.armor] : 1;
   if (t.unit && t.def.cls === 'foot' && weapon && weapon.kind !== 'melee' && W.map.t[cellOf(t.x, t.z)] === T.FOREST) m *= .65;
-  t.hp -= dmg * m; t.hitT = W.time;
   const team = W.teams[t.team];
+  if (from && from.team !== t.team) W.teams[from.team].cp += Math.max(0, Math.min(t.hp, dmg * m)) / t.maxHp * t.def.cost * RULES.cpHit;
+  t.hp -= dmg * m; t.hitT = W.time;
   if (from && from.team !== t.team) {
     team.lastHit = { x: t.x, z: t.z, time: W.time, by: from, what: t };
     if (t.team !== undefined) FX.underAttack(t, from);
@@ -363,11 +366,11 @@ function kill(t, from) {
   if (t.dead) return;
   t.dead = true; t.hp = 0;
   const mine = W.teams[t.team], foe = from && from.team !== t.team ? W.teams[from.team] : null;
-  W.byId.delete(t.id);
+  W.byId.delete(t.id); if (foe) foe.cp += t.def.cost * RULES.cpKill;
   if (t.unit) { mine.stats.lost++; if (foe) foe.stats.kills++; releaseTile(t); FX.unitDies(t); }
   else {
     if (foe) foe.stats.razed++;
-    clearFootprint(t);
+    clearFootprint(t); dropWork(t);
     for (let k = 0; k < W.teams.length; k++) if (k !== t.team && t.known[k] && !canSee(k, t)) W.teams[k].ghosts.push({ type: t.type, def: t.def, team: t.team, face: t.face, x: t.x, z: t.z, ix: t.ix, iz: t.iz, w: t.w, d: t.d });
     FX.buildingDies(t);
   }
@@ -383,6 +386,7 @@ function splash(x, z, team, w, from, main) {
     const g = Math.max(0, hyp(t.x - x, t.z - z) - t.r);
     if (g < w.splash) hurt(t, w.dmg * (main ? .5 : .8) * (1 - g / w.splash * .6), from, w);
   }
+  if (w.walls) for (const b of W.blds.slice()) if (b.team !== team && !b.dead) { const g = Math.max(0, gapTo({ unit: true, r: 0, x, z }, b)); if (g < w.splash) hurt(b, w.dmg * .8 * (1 - g / w.splash * .6), from, w); }
 }
 function fire(u, wi, t) {
   const w = u.def.weapons[wi];
@@ -485,7 +489,7 @@ function findCoal(u) {
 }
 function nearestRefinery(u) {
   let best = null, bs = 1e9;
-  for (const b of W.blds) if (b.type === 'refinery' && b.team === u.team && b.prog >= 1 && !b.dead) {
+  for (const b of W.blds) if (b.def.role === 'refinery' && b.team === u.team && b.prog >= 1 && !b.dead) {
     const p = dockPoint(b), s = hyp(p.x - u.x, p.z - u.z) + (b.dock && b.dock !== u.id ? 4 : 0); if (s < bs) { bs = s; best = b; }
   }
   return best;
@@ -587,7 +591,7 @@ function moveUnit(u, dt) {
     if (lap <= 0) continue;
     if (dist < .01) { dx = Exact.sin(u.id * 2.4); dz = Exact.cos(u.id * 2.4); dist = 1; }
     dx /= dist; dz /= dist;
-    if (d.crush && o.team !== u.team && o.def.armor === 'flesh' && u.sp > .7 && lap > .22) { hurt(o, 400, u, null); continue; }
+    if (d.crush && o.team !== u.team && o.def.armor === 'flesh' && u.sp > .7 && lap > .22) { if (!(o.crushT > W.time - RULES.crushGap)) { o.crushT = W.time; hurt(o, o.maxHp * RULES.crush, u, null); if (o.dead) continue; } }
     let k = o.team !== u.team ? .5 : moving && !o.goal ? .22 : !moving && o.goal ? .75 : .5;
     if (u.r > o.r * 1.5) k *= .25; else if (o.r > u.r * 1.5) k = Math.min(1, k * 1.6);
     if (!moving && (u.hs === 'dig' || u.hs === 'unload')) k = 0;
@@ -636,65 +640,79 @@ function fellTree(c) {
 }
 
 /* ---------- construction and production ---------- */
-const owns = (team, type) => W.blds.some(b => b.team === team && b.type === type && b.prog >= 1 && !b.dead);
-const countB = (team, type) => W.blds.reduce((n, b) => n + (b.team === team && b.type === type && !b.dead), 0);
+/* A "maker" is anything with a queue of its own: headquarters and cranes make buildings, barracks infantry,
+   factories vehicles, refineries collectors. They all work at the same time. */
+const kindOf = (team, role) => FACTIONS[W.teams[team].fac].kind[role];
+const owns = (team, role) => W.blds.some(b => b.team === team && b.def.role === role && b.prog >= 1 && !b.dead);
+const countB = (team, role) => W.blds.reduce((n, b) => n + (b.team === team && b.def.role === role && !b.dead), 0);
 function missing(team, type) { return DEFS[type].req.filter(r => !owns(team, r)); }
 function popOf(team) { let n = 0; for (const u of W.units) if (u.team === team && !u.dead) n++; return n; }
+function makers(team, tab) {
+  const L = W.blds.filter(b => b.team === team && b.def.makes === tab && b.prog >= 1 && !b.dead), c = W.teams[team].camp;
+  if (tab === 'works' && (!L.length || c.q.length || c.ready)) L.push(c); return L;
+}
+/* buildings of a role that are ordered or waiting to be placed */
+const pendingB = (team, role) => makers(team, 'works').reduce((n, m) => n + (m.ready && DEFS[m.ready].role === role) + m.q.filter(i => DEFS[i.type].role === role).length, 0);
 
-function canEnqueue(team, type) {
-  const d = DEFS[type], tm = W.teams[team], q = tm.q[d.tab];
-  if (missing(team, type).length) return 'locked';
+function canEnqueue(team, type, m) {
+  const d = DEFS[type]; if (missing(team, type).length) return 'locked'; if (!m || m.def.makes !== d.tab || (m.camp && d.role !== 'hq')) return 'none';
   if (d.bld) {
-    if (tm.ready || q.length) return 'busy';
-    if (d.max && countB(team, type) >= d.max) return 'max';
-  } else {
-    if (q.length >= RULES.queueMax) return 'full';
-  }
+    if (m.ready || m.q.length) return 'busy';
+    if (d.max && countB(team, d.role) + pendingB(team, d.role) >= d.max) return 'max';
+  } else if (m.q.length >= RULES.queueMax) return 'full';
   return 'ok';
 }
-function enqueue(team, type) {
-  const r = canEnqueue(team, type); if (r === 'ok') W.teams[team].q[DEFS[type].tab].push({ type, done: 0, paid: 0 });
-  return r;
-}
-const inQueue = (team, type) => W.teams[team].ready === type || W.teams[team].q[DEFS[type].tab].some(i => i.type === type);
-function cancel(team, type) {
-  const d = DEFS[type], tm = W.teams[team], q = tm.q[d.tab];
-  if (d.bld && tm.ready === type) { tm.ready = null; tm.credits += d.cost; return true; }
+function enqueue(team, type, m) { const r = canEnqueue(team, type, m); if (r === 'ok') m.q.push({ type, done: 0, paid: 0 }); return r; }
+function cancel(team, type, m) {
+  const d = DEFS[type], tm = W.teams[team], q = m.q;
+  if (d.bld && m.ready === type) { m.ready = null; tm.credits += d.cost; return true; }
   for (let i = q.length - 1; i >= 0; i--) if (q[i].type === type) { tm.credits += q[i].paid; q.splice(i, 1); return true; }
   return false;
 }
-function stepProduction(tm, dt) {
-  for (const tab of ['works', 'infantry', 'vehicles']) {
-    const q = tm.q[tab]; if (!q.length) continue;
-    const it = q[0], d = DEFS[it.type];
-    if (missing(tm.id, it.type).length) { tm.credits += it.paid; q.shift(); continue; }
-    let rate = (tm.buildRate || 1);
-    if (tab !== 'works') { const n = W.blds.reduce((s, b) => s + (b.team === tm.id && b.def.makes === tab && b.prog >= 1 && !b.dead), 0); rate *= 1 + .6 * (n - 1); }
-    const step = Math.min(dt * rate / d.time, 1 - it.done), pay = Math.min(step * d.cost, d.cost - it.paid);
-    if (tm.credits < pay) { tm.broke = W.time; continue; }
-    tm.credits -= pay; it.paid += pay; it.done += step;
-    if (it.done >= .9999) {
-      q.shift();
-      if (d.bld) { tm.ready = it.type; FX.structureReady(tm.id, it.type); }
-      else {
-        const b = primaryFor(tm.id, tab), e = exitPoint(b, d), u = spawnUnit(tm.id, it.type, e.x, e.z, 0);
-        tm.stats.built++; b.work = W.time; b.opened = W.time;
-        if (d.harvest) setOrder(u, { type: 'harvest' });
-        else if (b.rally) { const s = formation([u], b.rally.x, b.rally.z).get(u); setOrder(u, { type: 'move', x: s.x + W.rng.range(-.6, .6), z: s.z + W.rng.range(-.6, .6) }); }
-        else { const s = nearestPass(e.x + W.rng.range(-1.8, 1.8), e.z + W.rng.range(1.2, 2.6), PASS[d.cls]) || e; setOrder(u, { type: 'move', x: s.x, z: s.z }); }
-        FX.ready(u);
-      }
-    }
-  }
-}
-function primaryFor(team, tab) {
-  const p = W.byId.get(W.teams[team].primary[tab]);
-  if (p && !p.dead && p.def.makes === tab && p.prog >= 1) return p;
-  return W.blds.find(b => b.team === team && b.def.makes === tab && b.prog >= 1 && !b.dead);
+/* a maker that falls or is sold gives back what was paid into its queue */
+function dropWork(m) { const tm = W.teams[m.team]; for (const i of m.q) tm.credits += i.paid; if (m.ready) tm.credits += DEFS[m.ready].cost; m.q = []; m.ready = null; }
+function stepMaker(m, dt) {
+  const tm = W.teams[m.team], q = m.q, it = q[0], d = DEFS[it.type];
+  if (missing(tm.id, it.type).length) { tm.credits += it.paid; q.shift(); return; }
+  const step = Math.min(dt * (tm.buildRate || 1) / d.time, 1 - it.done), pay = Math.min(step * d.cost, d.cost - it.paid);
+  if (tm.credits < pay) { tm.broke = W.time; return; }
+  tm.credits -= pay; it.paid += pay; it.done += step; if (it.done < .9999) return;
+  q.shift(); if (d.bld) { m.ready = it.type; FX.structureReady(tm.id, it.type, m); return; }
+  const dock = m.def.role === 'refinery', e = exitPoint(m, d), u = spawnUnit(tm.id, it.type, e.x, e.z, dock ? FACE_H[m.face] : 0);
+  tm.stats.built++; tm.cp += d.cost * RULES.cpMake; m.work = W.time; m.opened = W.time;
+  if (d.harvest) setOrder(u, { type: 'harvest' });
+  else if (m.rally) { const s = formation([u], m.rally.x, m.rally.z).get(u); setOrder(u, { type: 'move', x: s.x + W.rng.range(-.6, .6), z: s.z + W.rng.range(-.6, .6) }); }
+  else { const s = nearestPass(e.x + W.rng.range(-1.8, 1.8), e.z + W.rng.range(1.2, 2.6), PASS[d.cls]) || e; setOrder(u, { type: 'move', x: s.x, z: s.z }); }
+  FX.ready(u);
 }
 function exitPoint(b, d) {
-  const x = b.x, z = b.iz + b.d + .5;
-  return nearestPass(x, z, PASS[d.cls]) || { x, z };
+  const p = b.def.role === 'refinery' ? dockPoint(b, .8) : { x: b.x, z: b.iz + b.d + .5 };
+  return nearestPass(p.x, p.z, PASS[d.cls]) || p;
+}
+
+/* ---------- stratagems ----------
+   Command points come from damage and kills, and a little from building. A call shows up on the field
+   first and lands a moment later, so the other side can still step out of the way. */
+function canCall(team, k, x, z) {
+  const tm = W.teams[team], s = STRATS[k]; if (!s || !FACTIONS[tm.fac].calls.includes(k)) return 'none'; if (tm.cp < s.cost) return 'points';
+  if (!tm.vis[cellOf(x, z)]) return 'dark'; if (s.crew && !nearestPass(x, z, PASS.foot, 3)) return 'ground'; return 'ok';
+}
+function callIn(team, k, x, z) {
+  if (canCall(team, k, x, z) !== 'ok') return false; const tm = W.teams[team], s = STRATS[k], h = W.map.starts[team]; tm.cp -= s.cost; tm.stats.called++;
+  const far = hyp(x - h.x, z - h.y) > 6, c = { id: W.nextId++, k, def: s, team, x, z, h: far ? Exact.atan2(x - h.x, z - h.y) : PI / 2, t: 0, n: 0 }; W.calls.push(c); FX.called(c); return true;
+}
+function stepCall(c, dt) {
+  c.t += dt; const s = c.def; if (c.t < s.time) return;
+  if (s.crew) {
+    s.crew.forEach((role, i) => { const a = c.h + PI / 4 + i * PI / 2, p = nearestPass(c.x + Exact.sin(a) * .6, c.z + Exact.cos(a) * .6, PASS.foot, 5) || c; const u = spawnUnit(c.team, kindOf(c.team, role), p.x, p.z, c.h); FX.landed(u, c); });
+    c.dead = true; return;
+  }
+  // bombs walk across the area along the flight path; from is nobody in particular, so nothing chases it
+  while (c.n < s.bombs && c.t >= s.time + c.n * .12) {
+    const k = c.n++, along = (k / (s.bombs - 1) - .5) * s.r * 1.7, side = (k % 2 ? 1 : -1) * W.rng.range(.3, 1.5), sn = Exact.sin(c.h), cs = Exact.cos(c.h), x = c.x + sn * along + cs * side, z = c.z + cs * along - sn * side;
+    FX.bomb(x, z, c); splash(x, z, c.team, s.weapon, { team: c.team, unit: true, dead: true, x, z }, null);
+  }
+  if (c.n >= s.bombs) c.dead = true;
 }
 
 function placeCheck(team, type, ix, iz) {
@@ -704,7 +722,7 @@ function placeCheck(team, type, ix, iz) {
     if (good) { const i = y * N + x; good = W.map.t[i] === T.GROUND && !W.occ[i] && W.map.coal0[i] <= 0 && tm.seen[i] === 1; }
     cells.push(good); if (!good) ok = false;
   }
-  const reach = inReach(team, ix, iz, d.w, d.h) || (type === 'hq' && countB(team, 'hq') === 0);
+  const reach = inReach(team, ix, iz, d.w, d.h) || (d.role === 'hq' && countB(team, 'hq') === 0);
   if (ok) for (const u of unitsNear(ix + d.w / 2, iz + d.h / 2, 4)) if (u.team !== team && u.x > ix - .3 && u.x < ix + d.w + .3 && u.z > iz - .3 && u.z < iz + d.h + .3) ok = false;
   return { ok: ok && reach, cells, reach };
 }
@@ -715,10 +733,9 @@ function inReach(team, ix, iz, w, h) {
   }
   return false;
 }
-function placeBuilding(team, type, ix, iz) {
-  const tm = W.teams[team];
-  if (tm.ready !== type || !placeCheck(team, type, ix, iz).ok) return null;
-  tm.ready = null; tm.stats.built++;
+function placeBuilding(team, type, ix, iz, m) {
+  if (!m || m.ready !== type || !placeCheck(team, type, ix, iz).ok) return null;
+  m.ready = null; W.teams[team].stats.built++;
   const b = spawnBuilding(team, type, ix, iz, false);
   FX.placed(b);
   return b;
@@ -726,7 +743,7 @@ function placeBuilding(team, type, ix, iz) {
 function sell(b) {
   if (b.dead) return;
   const back = Math.round(b.def.cost * RULES.sellBack * b.hp / b.maxHp);
-  W.teams[b.team].credits += back; b.dead = true; b.sold = true; W.byId.delete(b.id); clearFootprint(b); FX.sold(b, back);
+  dropWork(b); W.teams[b.team].credits += back; b.dead = true; b.sold = true; W.byId.delete(b.id); clearFootprint(b); FX.sold(b, back);
 }
 
 function stepBuilding(b, dt) {
@@ -817,7 +834,9 @@ function step(dt = RULES.dt) {
     for (const i of W.coalList) if (coal[i] < coal0[i]) { coal[i] = Math.min(coal0[i], coal[i] + RULES.coalRegen); }
     W.coalDirty = true;
   }
-  for (const tm of W.teams) if (!tm.out) stepProduction(tm, dt);
+  for (const tm of W.teams) if (tm.camp.q.length && !tm.out) stepMaker(tm.camp, dt);
+  for (const b of W.blds) if (b.q.length && b.prog >= 1 && !b.dead) stepMaker(b, dt);
+  if (W.calls.length) { for (const c of W.calls) stepCall(c, dt); sweep(W.calls); }
   for (const a of W.ais) a.step(dt);
   sweep(W.units); sweep(W.blds); sweep(W.shots);
   if (!W.demo && W.tick % 15 === 0 && !W.over) {
@@ -826,7 +845,7 @@ function step(dt = RULES.dt) {
 }
 /* A side with no buildings left is finished: its last units and turrets go with it. */
 function eliminate(tm) {
-  tm.out = true; tm.outAt = W.time; tm.q = { works: [], infantry: [], vehicles: [] }; tm.ready = null;
+  tm.out = true; tm.outAt = W.time; tm.camp.q = []; tm.camp.ready = null; for (const c of W.calls) if (c.team === tm.id) c.dead = true;
   for (const e of [...W.units, ...W.blds]) if (e.team === tm.id && !e.dead) kill(e, null);
   FX.eliminated(tm.id);
   const alive = W.teams.filter(q => !q.out);
@@ -843,7 +862,7 @@ function obey(team, c) {
   const [op, a, b, d, e, g] = c, num = v => typeof v === 'number' && isFinite(v), at = v => clamp(num(v) ? v : 0, 1, W.N - 1);
   const men = () => Array.isArray(a) ? a.map(id => W.byId.get(id)).filter(u => u && u.unit && u.team === team && !u.dead) : [];
   const own = () => { const o = W.byId.get(a); return o && o.bld && o.team === team && !o.dead ? o : null; };
-  const known = t => typeof t === 'string' && Object.prototype.hasOwnProperty.call(DEFS, t);
+  const known = t => typeof t === 'string' && Object.prototype.hasOwnProperty.call(DEFS, t) && DEFS[t].fac === tm.fac, crew = id => makers(team, DEFS[a].tab).filter(m => id === -1 || m.id === id); // -1 is every building of that sort
   switch (op) {
     case 'move': orderMove(men(), at(b), at(d), e ? 'amove' : 'move', !!g); break;
     case 'hit': { const t = W.byId.get(b); if (t && !t.dead && t.team !== team) orderAttack(men(), t, !!d); break; }
@@ -851,22 +870,24 @@ function obey(team, c) {
     case 'dig': men().filter(u => u.def.harvest).forEach((u, k) => setOrder(u, { type: 'harvest', tile: !k && Number.isInteger(b) && b >= 0 && b < W.N * W.N ? b : -1 })); break;
     case 'back': men().filter(u => u.def.harvest).forEach(u => setOrder(u, { type: 'return' })); break;
     case 'stop': men().forEach(u => setOrder(u, { type: 'idle' })); break;
-    case 'rally': { const o = own(); if (o && o.def.makes) o.rally = { x: at(b), z: at(d) }; break; }
-    case 'main': { const o = own(); if (o && o.def.makes) tm.primary[o.def.makes] = o.id; break; }
+    case 'rally': { const o = own(); if (o && rallies(o)) o.rally = { x: at(b), z: at(d) }; break; }
     case 'fix': { const o = own(); if (o) o.repair = !!b; break; }
     case 'sell': { const o = own(); if (o) sell(o); break; }
-    case 'make': if (known(a)) for (let n = DEFS[a].bld ? 1 : clamp(b | 0, 1, 5); n > 0 && enqueue(team, a) === 'ok'; n--); break;
-    case 'drop': if (known(a)) cancel(team, a); break;
-    case 'build': if (known(a) && DEFS[a].bld && Number.isInteger(b) && Number.isInteger(d)) placeBuilding(team, a, b, d); break;
+    case 'make': if (known(a)) for (const m of crew(d)) for (let n = DEFS[a].bld ? 1 : clamp(b | 0, 1, 5); n > 0 && enqueue(team, a, m) === 'ok'; n--); break;
+    case 'drop': if (known(a)) for (const m of crew(b)) cancel(team, a, m); break;
+    case 'build': if (known(a) && DEFS[a].bld && Number.isInteger(b) && Number.isInteger(d)) placeBuilding(team, a, b, d, crew(e)[0]); break;
+    case 'call': if (typeof a === 'string' && Object.prototype.hasOwnProperty.call(STRATS, a)) callIn(team, a, at(b), at(d)); break;
   }
 }
+/* buildings whose troops can be sent to a gathering point */
+const rallies = b => b.def.makes === 'infantry' || b.def.makes === 'vehicles';
 /* A fingerprint of the match: two computers in step always get the same number. */
 function checksum() {
   let h = 2166136261 ^ W.tick; const mix = v => { h = Math.imul(h ^ (v | 0), 16777619); h ^= h >>> 13; };
   mix(W.rng.s); mix(W.nextId); mix(W.units.length); mix(W.shots.length);
   for (const u of W.units) { mix(u.id); mix(u.x * 65536); mix(u.z * 65536); mix(u.h * 65536); mix(u.hp * 256); mix(u.cargo * 64); }
-  for (const b of W.blds) { mix(b.id * 4 + b.face); mix(b.hp * 256); mix(b.th * 65536); mix(b.prog * 65536); }
-  for (const t of W.teams) mix(t.credits * 256);
+  for (const b of W.blds) { mix(b.id * 4 + b.face); mix(b.hp * 256); mix(b.th * 65536); mix(b.prog * 65536); if (b.q.length) mix(b.q.length * 65536 + b.q[0].done * 65535); }
+  for (const t of W.teams) { mix(t.credits * 256); mix(t.cp * 4096); } for (const c of W.calls) mix(c.t * 65536);
   return h >>> 0;
 }
 
@@ -874,10 +895,10 @@ function checksum() {
 function setupMatch(map, opts = {}) {
   newWorld(map, opts);
   map.starts.forEach((s, team) => {
-    spawnBuilding(team, 'hq', s.x - 2, s.y - 2, true);
+    spawnBuilding(team, kindOf(team, 'hq'), s.x - 2, s.y - 2, true);
     const a = Exact.atan2(map.N / 2 - s.x, map.N / 2 - s.y);   // everybody faces the middle
     ['rifleman', 'rifleman', 'swordsman', 'swordsman'].forEach((k, i) => {
-      const u = spawnUnit(team, k, s.x + Exact.sin(a) * 4 + Exact.cos(a) * (i - 1.5) * 1.1, s.y + Exact.cos(a) * 4 - Exact.sin(a) * (i - 1.5) * 1.1, a);
+      const u = spawnUnit(team, kindOf(team, k), s.x + Exact.sin(a) * 4 + Exact.cos(a) * (i - 1.5) * 1.1, s.y + Exact.cos(a) * 4 - Exact.sin(a) * (i - 1.5) * 1.1, a);
       u.home = { x: u.x, z: u.z };
     });
   });

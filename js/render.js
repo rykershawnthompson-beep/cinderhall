@@ -96,10 +96,10 @@ function flatPlate() {
 
 /* ---------- shaders ---------- */
 const U = { uCam: { value: new THREE.Vector4() }, uFowT: { value: null }, uNoise: { value: null }, uMask: { value: null }, uPlate: { value: null }, uPlate2: { value: null }, uN: { value: 100 }, uE: { value: new THREE.Vector2(14, 128) }, uTime: { value: 0 }, uFowOn: { value: 1 } };
-for (const k of ['g0', 'g1', 'g2', 'dirt', 'floor', 'stone', 'w0', 'w1', 'w2', 'coolL', 'warmL']) U['c_' + k] = { value: new THREE.Vector3() }; U.uHot = { value: 0 };
+for (const k of ['g0', 'g1', 'g2', 'dirt', 'floor', 'stone', 'w0', 'w1', 'w2', 'coolL', 'warmL']) U['c_' + k] = { value: new THREE.Vector3() }; U.uHot = { value: 0 }; U.uOil = { value: 0 };
 const PROJ = `const float S = ${VIEW.S.toFixed(5)}, C = ${VIEW.C.toFixed(5)}; uniform vec4 uCam; vec4 toClip(vec2 p){ return vec4((p.x - uCam.x) / uCam.z, -(p.y - uCam.y) / uCam.w, 0., 1.); }`;
 const FULL_V = `precision highp float; in vec3 position; out vec2 vW; ${PROJ} void main(){ vW = vec2(uCam.x + position.x * uCam.z, (uCam.y - position.y * uCam.w) / S); gl_Position = vec4(position.xy, 0., 1.); }`;
-const GROUND_F = `precision highp float; in vec2 vW; out vec4 frag; uniform sampler2D uNoise, uMask, uPlate, uPlate2; uniform vec2 uE; uniform float uTime, uHot; uniform vec3 c_g0, c_g1, c_g2, c_dirt, c_floor, c_stone, c_w0, c_w1, c_w2, c_coolL, c_warmL;
+const GROUND_F = `precision highp float; in vec2 vW; out vec4 frag; uniform sampler2D uNoise, uMask, uPlate, uPlate2; uniform vec2 uE; uniform float uTime, uHot, uOil; uniform vec3 c_g0, c_g1, c_g2, c_dirt, c_floor, c_stone, c_w0, c_w1, c_w2, c_coolL, c_warmL;
   const vec3 INK = vec3(.024, .032, .05);
   vec4 mask(vec2 w){ return texture(uMask, (w + uE.x) / uE.y); }
   float wet(vec2 w){ return mask(w).r + (texture(uNoise, w * .055).g - .5) * .34; }
@@ -108,6 +108,7 @@ const GROUND_F = `precision highp float; in vec2 vW; out vec4 frag; uniform samp
     float which = smoothstep(.46, .54, n2.a + (p1.b - .5) * .2); vec4 p = mix(p1, p2, which); float br = p.b - .5, ink = p.r; vec4 m = mask(w); float we = wet(w);
     float t = n1.r * .62 + n2.g * .38 + br * .2; vec3 c = mix(c_g0, c_g1, cut(.43, t, 1.)); c = mix(c, c_g2, cut(.57, t, 1.));
     float d = n1.a * .6 + n2.r * .4 + br * .16; c = mix(c, c_dirt * (.82 + .5 * step(.5, p.b)), cut(.585, d, 1.)); c = mix(c, INK, .55 * smoothstep(.018, .004, abs(d - .585)));
+    if (uOil > .5 && d > .585) { float f = texture(uNoise, w * .06 + vec2(uTime * .003, 0.)).r * 9. + d * 12., b = smoothstep(.5, .86, sin(f)) * smoothstep(.6, .64, d); c = mix(c, .5 + .5 * cos(f * .7 + vec3(0., 2.1, 4.2)), b * .16); c += vec3(.5, .48, .4) * step(.93, sin(f + .9)) * smoothstep(.62, .66, d) * .32; }
     float wd = m.b + br * .3; c = mix(c, c_floor, cut(.42, wd, 1.) * .85); float rk = m.g + br * .24; c = mix(c, c_stone * (.5 + .5 * step(.02, br)), cut(.42, rk, 1.)); c = mix(c, c_stone * .3, cut(.8, rk, 1.));
     float so = m.a + br * .4 + (n2.b - .5) * .1; c = mix(c, vec3(.052, .058, .078), cut(.4, so, 1.) * .9);
     c *= .9 + .24 * step(.12, br) - .14 * step(br, -.16);
@@ -205,7 +206,8 @@ class Beams extends Layer {
 const CLIME_ART = {
   moor:  { g0: '#1d2f2c', g1: '#2b433a', g2: '#3f5a45', dirt: '#5b4433', floor: '#16262a', stone: '#42535a', w0: '#0a3440', w1: '#0f525e', w2: '#52cdbb', cool: [.74, .92, 1.12], warm: [1.3, 1.08, .84], rock: ['#5f7a83', '#54707c', '#6d8284'], trees: ['#2b7f78', '#2f8a5c', '#6f8a3a', '#d0882c', '#b8472f'], kinds: [.5, .42], hot: 0 },
   ash:   { g0: '#2b2529', g1: '#3b3136', g2: '#50403f', dirt: '#6a3f2c', floor: '#241a20', stone: '#55444a', w0: '#8c1d0c', w1: '#e04a12', w2: '#ffd65c', cool: [.82, .84, 1.06], warm: [1.36, 1.02, .78], rock: ['#6e5c66', '#5f5461', '#7d6460'], trees: ['#c4532a', '#d9822e', '#7a4a4c', '#a33a30'], kinds: [.2, .28], hot: 1 },
-  frost: { g0: '#566c78', g1: '#6f8790', g2: '#9db0b3', dirt: '#5a5f69', floor: '#3b5461', stone: '#5a7384', w0: '#0f3558', w1: '#1c6390', w2: '#a8f0ff', cool: [.8, .9, 1.02], warm: [1.08, 1.04, .98], rock: ['#7595a8', '#86a6b4', '#658599'], trees: ['#5fa39b', '#a9ccd2', '#3f7f86', '#c4dfe2'], kinds: [.78, .06], hot: 0 },
+  frost: { g0: '#8aa3b4', g1: '#aec3cf', g2: '#d3e1e8', dirt: '#eef5f8', floor: '#7d97a8', stone: '#6c8799', w0: '#0f3558', w1: '#1c6390', w2: '#a8f0ff', cool: [.82, .92, 1.04], warm: [1.02, 1.0, .98], rock: ['#7595a8', '#86a6b4', '#658599'], trees: ['#3f8a7e', '#4f9b8e', '#2f7078', '#5c9c86'], mix: [['snowfir', .88], ['snowsnag', .12]], crag: 'snowcrag', stoneK: 'snowstone', hot: 0 },
+  blight: { g0: '#36343a', g1: '#47444a', g2: '#5f5a59', dirt: '#17141c', floor: '#252228', stone: '#4c474b', w0: '#10150c', w1: '#263014', w2: '#a2b33a', cool: [.86, .9, 1.02], warm: [1.24, 1.06, .88], rock: ['#6b6468', '#5c565c', '#7a706c'], trees: ['#5c5650'], mix: [['char', .62], ['stump', .2], ['snag', .1], ['log', .08]], litter: ['ruin', .017], hot: .35, oil: 1 },
 };
 
 /* ================= renderer ================= */
@@ -235,7 +237,7 @@ const R = {
   /* ---------- battlefield ---------- */
   loadMap(map) {
     this.map = map; this.corpses.length = this.debris.length = this.blasts.length = this.falls.length = 0; this.fx.k = 0; this.beams.L.length = 0; this.decals.n = this.decals.head = 0; this.decals.dirty = true;
-    const N = map.N, M = 14, E = N + 2 * M, pal = CLIME_ART[map.clime], rng = new RNG(map.seed + 'scene'); this.pal = pal; U.uN.value = N; U.uE.value.set(M, E); U.uHot.value = pal.hot;
+    const N = map.N, M = 14, E = N + 2 * M, pal = CLIME_ART[map.clime], rng = new RNG(map.seed + 'scene'); this.pal = pal; U.uN.value = N; U.uE.value.set(M, E); U.uHot.value = pal.hot; U.uOil.value = pal.oil || 0; this.flights = [];
     for (const k of ['g0', 'g1', 'g2', 'dirt', 'floor', 'stone', 'w0', 'w1', 'w2']) U['c_' + k].value.set(...HEX(pal[k])); U.c_coolL.value.set(...pal.cool); U.c_warmL.value.set(...pal.warm);
     const type = (x, y) => { const cx = clamp(x, 0, N - 1), cy = clamp(y, 0, N - 1), v = map.t[cy * N + cx]; return cx === x && cy === y ? v : v === T.WATER ? T.WATER : T.ROCK; };
     const F = { wet: new Float32Array(E * E), rock: new Float32Array(E * E), wood: new Float32Array(E * E), coal: new Float32Array(E * E) }, depth = new Float32Array(E * E);
@@ -248,15 +250,16 @@ const R = {
 
     // scenery, sorted by depth into the picture
     const S = this.scenery = [], put = (kind, i, x, z, s, tint, tile = -1) => { const v = SPR[kind][i % SPR[kind].length]; S.push({ kind, c: v.c, sh: v.sh, x, z, s, tint, tile, ph: rng.next() * 6, tree: tile >= 0 }); }, shadeOf = (h, k) => HEX(h).map(v => v * k), tones = pal.rock.map(h => [.78, .9, 1].map(k => shadeOf(h, k))).flat(), leafOf = (x, z) => { const k = clamp((map.noise.fbm(x * .055 + 40, z * .055 + 11, 2) - .3) / .4, 0, .999) * pal.trees.length + rng.range(-.45, .45); return shadeOf(pal.trees[clamp(Math.floor(k), 0, pal.trees.length - 1)], rng.range(.62, .92)); }, north = (x, y) => { let n = 0; while (n < 6 && type(x, y - n - 1) === T.ROCK) n++; return n; }, span = (x, z) => map.bridges.some(b => { const dx = x - b.x, dz = z - b.y; return Math.abs(dx * Math.sin(b.ang) + dz * Math.cos(b.ang)) < b.len / 2 + 1.3 && Math.abs(dx * Math.cos(b.ang) - dz * Math.sin(b.ang)) < b.wid / 2 + .8; }); this.treeAt = new Map();
+    const CR = pal.crag || 'crag', ST = pal.stoneK || 'stone', LT = pal.litter || ['junk', .008], grow = r => { if (!pal.mix) return r < pal.kinds[0] ? 'conifer' : r < pal.kinds[0] + pal.kinds[1] ? 'oak' : 'snag'; for (const [k, p] of pal.mix) if ((r -= p) < 0) return k; return pal.mix[0][0]; };
     for (let y = M - 5; y < E - M + 6; y++) for (let x = M - 6; x < E - M + 6; x++) {
       const i = y * E + x, X = x - M, Z = y - M, v = type(X, Z), d = depth[i];
-      if (v === T.ROCK) { if (d >= 1.9 && rng.chance(.4)) put('crag', rng.int(0, 5), X + rng.range(.25, .75), Z + rng.range(.4, .8), Math.min(clamp(.62 + d * .13, .7, 1.35) * rng.range(.85, 1.15), .55 + north(X, Z) * .42), rng.pick(tones)); else if (rng.chance(d < 1.9 ? .8 : .3)) put(d < 1.5 || rng.chance(.6) ? 'stone' : 'crag', rng.int(0, 5), X + rng.range(.3, .7), Z + rng.range(.4, .7), d < 1.5 ? rng.range(1, 1.5) : rng.range(.55, .8), rng.pick(tones)); }
-      else if (v === T.FOREST) { for (let k = rng.chance(.5) ? 2 : 1; k--;) { const r = rng.next(), kind = r < pal.kinds[0] ? 'conifer' : r < pal.kinds[0] + pal.kinds[1] ? 'oak' : 'snag'; put(kind, rng.int(0, 11), X + rng.range(.12, .88), Z + rng.range(.15, .9), rng.range(.85, 1.3), leafOf(X, Z), Z * N + X); } }
-      else if (v === T.GROUND && X >= 0 && Z >= 0 && X < N && Z < N && !map.coal0[Z * N + X] && !span(X + .5, Z + .5) && !map.starts.some(s => hyp(s.x - X, s.y - Z) < 8)) { if (rng.chance(.028)) put('stone', rng.int(0, 3), X + .5, Z + .5, rng.range(.35, .7), rng.pick(tones)); else if (rng.chance(.008)) put('junk', rng.int(0, 3), X + .5, Z + .5, rng.range(.8, 1.15), WHITE); }
+      if (v === T.ROCK) { if (d >= 1.9 && rng.chance(.4)) put(CR, rng.int(0, 5), X + rng.range(.25, .75), Z + rng.range(.4, .8), Math.min(clamp(.62 + d * .13, .7, 1.35) * rng.range(.85, 1.15), .55 + north(X, Z) * .42), rng.pick(tones)); else if (rng.chance(d < 1.9 ? .8 : .3)) put(d < 1.5 || rng.chance(.6) ? ST : CR, rng.int(0, 5), X + rng.range(.3, .7), Z + rng.range(.4, .7), d < 1.5 ? rng.range(1, 1.5) : rng.range(.55, .8), rng.pick(tones)); }
+      else if (v === T.FOREST) { for (let k = rng.chance(.5) ? 2 : 1; k--;) { const kind = grow(rng.next()); put(kind, rng.int(0, 11), X + rng.range(.12, .88), Z + rng.range(.15, .9), rng.range(.85, 1.3), leafOf(X, Z), Z * N + X); } }
+      else if (v === T.GROUND && X >= 0 && Z >= 0 && X < N && Z < N && !map.coal0[Z * N + X] && !span(X + .5, Z + .5) && !map.starts.some(s => hyp(s.x - X, s.y - Z) < 8)) { if (rng.chance(.028)) put(ST, rng.int(0, 3), X + .5, Z + .5, rng.range(.35, .7), rng.pick(tones)); else if (rng.chance(LT[1])) put(LT[0], rng.int(0, 11), X + .5, Z + .5, rng.range(.8, 1.15), WHITE); }
     }
     S.sort((a, b) => a.z - b.z); for (const s of S) if (s.tree) { if (!this.treeAt.has(s.tile)) this.treeAt.set(s.tile, []); this.treeAt.get(s.tile).push(s); }
     this.spans = Ink.bridges(map.bridges).map((c, i) => ({ c, x: map.bridges[i].x, z: map.bridges[i].y }));
-    this.court.n = 0; for (const s of map.starts) this.court.add(0, s.x, 0, s.y, 6.4, 6.4, rng.range(0, 6), ...(map.clime === 'ash' ? [.92, .84, .86] : map.clime === 'frost' ? [1.05, 1.16, 1.24] : [.9, .98, .95]), 1); this.court.flush(true);
+    this.court.n = 0; for (const s of map.starts) this.court.add(0, s.x, 0, s.y, 6.4, 6.4, rng.range(0, 6), ...(map.clime === 'ash' ? [.92, .84, .86] : map.clime === 'frost' ? [1.05, 1.16, 1.24] : map.clime === 'blight' ? [.86, .82, .82] : [.9, .98, .95]), 1); this.court.flush(true);
     this.fow = new Uint8Array(N * N); this.fowF = new Float32Array(N * N); if (U.uFowT.value) U.uFowT.value.dispose(); const ft = U.uFowT.value = new THREE.DataTexture(this.fow, N, N, THREE.RedFormat); ft.magFilter = ft.minFilter = THREE.LinearFilter; ft.unpackAlignment = 1; ft.needsUpdate = true;
   },
   dropTree(tile) { const L = this.treeAt.get(tile); if (!L) return; for (const s of L) { s.gone = true; if (this.sees(s.x, s.z)) this.falls.push({ s, t: 0, d: Math.random() < .5 ? -1 : 1 }); } this.treeAt.delete(tile); },
@@ -283,6 +286,7 @@ const R = {
     if (this.human >= 0) for (const g of W.teams[this.human].ghosts) if (this.shows(g.x, g.z)) { g._th = 0; g.recoil = 0; this.paintBuilding(g, 0, TEAM_RGB[g.team], 0, 1); }
     for (const h of W.map.heads) if (this.shows(h.x, h.y)) { const s = SPR.pithead; this.shade.add(s.sh[0], 0, h.x + .5, 0, h.y + .5, BLACK, .5); this.sprites.add(s.base[0][Math.floor(Math.max(0, now) * 5) % s.loop], h.y + .7, h.x + .5, 0, h.y + .5, WHITE); this.lamp(h.x + .5, h.y + .8, 1.6, .5, h.x); }
     for (const u of W.units) this.unit(u, t, dt, alpha);
+    this.air(dt, t);
     for (const s of W.shots) if (this.sees(s.x, s.z)) { const px = s.px ?? s.sx, py = s.py ?? s.sy, pz = s.pz ?? s.sz, dx = s.x - px, dz = s.z - pz, x = lerp(px, s.x, alpha), y = lerp(py, s.y, alpha), z = lerp(pz, s.z, alpha); this.sprites.add(SPR.shell.base[dirOf(Math.atan2(dx, dz), 16)][0], z + .4, x, y, z, WHITE, 1, .1, 1, 0, s.kind === 'rocket' ? 1.1 : 1); this.decals; }
     this.dead(dt, t); if (ui) ui.marks(this.marks, now);
     if (this.decals.dirty) { this.decals.dirty = false; this.decals.flush(true); } this.under.flush(); this.shade.flush(); this.pools.flush(); this.marks.flush(); this.sprites.flush(); this.over.flush(); this.top.flush(); this.fx.update(dt); this.beams.update(dt); this.gl.render(this.scene, this.eye);
@@ -293,11 +297,14 @@ const R = {
     for (let i = lo; i < n && S[i].z < v.z1; i++) { const s = S[i]; if (s.gone || s.x < v.x0 || s.x > v.x1) continue; this.shade.add(s.sh, 0, s.x, 0, s.z, BLACK, .5, 0, 1, 0, s.s); this.sprites.add(s.c, s.z, s.x, 0, s.z, s.tint, s.thin > now ? .42 : 1, 0, 1, s.tree ? Math.sin(now * 1.1 + s.ph) * .018 : 0, s.s); }
     this.falls = this.falls.filter(f => (f.t += dt) < 1.5); for (const { s, t, d } of this.falls) this.sprites.add(s.c, s.z - .3, s.x, 0, s.z, s.tint, 1 - smooth(1.1, 1.5, t), 0, 1, d * 1.5 * smooth(0, .7, t) ** 2, s.s);
     const { coal, coal0 } = W.map, N = W.N; for (const i of W.coalList) { const x = i % N, z = i / N | 0, k = coal[i] / coal0[i]; if (k < .03 || x < v.x0 || x > v.x1 || z < v.z0 || z > v.z1) continue; const s = .55 + .62 * Math.sqrt(k), q = SPR.coal[i % 3], X = x + .5 + Math.sin(i * 2.4) * .14, Z = z + .5 + Math.cos(i * 1.7) * .14; this.shade.add(q.sh, 0, X, 0, Z, BLACK, .55, 0, 1, 0, s); this.sprites.add(q.c, Z - .25, X, 0, Z, WHITE, 1, 0, 1, 0, s); if (i % 5 === 0) this.lamp(X, Z, 1.5, .22, i); }
-    if (Math.random() < dt * 9) { const x = lerp(v.x0, v.x1, Math.random()), z = lerp(v.z0, v.z1, Math.random()); if (this.lit(clamp(x, 0, N - 1), clamp(z, 0, N - 1))) this.fx.add('glow', x, .2, z, .3 + Math.random() * .5, .35 + Math.random() * .4, 0, 3 + Math.random() * 2, .1, .05, ...(this.map.clime === 'frost' ? [.7, .9, 1] : [1, .5, .15]), .95, { add: 1, drag: 0 }); }
+    const air = this.map.clime, somewhere = () => { const x = lerp(v.x0, v.x1, Math.random()), z = lerp(v.z0, v.z1, Math.random()); return this.lit(clamp(x, 0, N - 1), clamp(z, 0, N - 1)) ? [x, z] : null; };
+    if (air === 'frost') for (let k = dt * (v.x1 - v.x0) * (v.z1 - v.z0) * .075; k > 0; k--) { const p = Math.random() < k && somewhere(); if (p) this.fx.add('glow', p[0], 4 + Math.random() * 3, p[1], .35 + Math.random() * .4, -1.05 - Math.random() * .5, .1, 3 + Math.random() * 1.6, .06 + Math.random() * .06, .05, .9, .93, .97, .95, { drag: 0 }); }
+    if (air === 'blight') { let p = Math.random() < dt * 14 && somewhere(); if (p) this.fx.add('glow', p[0], 2 + Math.random() * 3, p[1], .5 + Math.random() * .5, -.35 - Math.random() * .3, .1, 4 + Math.random() * 2, .05, .035, .5, .47, .45, .9, { drag: 0 }); p = Math.random() < dt * 1.6 && somewhere(); if (p) this.fx.add('glow', p[0], .6, p[1], .5, .02, .05, 6, 2.2, 5.5, .62, .46, .28, .075, { add: 1, drag: 0, flat: .6 }); }
+    if (Math.random() < dt * (air === 'frost' ? 1 : air === 'blight' ? 5 : 9)) { const x = lerp(v.x0, v.x1, Math.random()), z = lerp(v.z0, v.z1, Math.random()); if (this.lit(clamp(x, 0, N - 1), clamp(z, 0, N - 1))) this.fx.add('glow', x, .2, z, .3 + Math.random() * .5, .35 + Math.random() * .4, 0, 3 + Math.random() * 2, .1, .05, ...(this.map.clime === 'frost' ? [.7, .9, 1] : [1, .5, .15]), .95, { add: 1, drag: 0 }); }
   },
   /* a building is one looping sprite, plus a turning head on turrets */
   paintBuilding(b, t, col, flash, reveal, a = 1, layer = this.sprites) {
-    const S = SPR[b.type], key = b.z + b.d * .28; let f = 0; if (S.loop) { const sp = b.type === 'refinery' && b.work > W.time - 1.5 ? 13 : b.type === 'hq' ? 6 : 7; f = Math.floor(t * sp + (b.id || 0)) % S.loop; if (S.doors) { const o = b.opened ? W.time - b.opened : 9, k = o < .2 ? 1 : o < 1.9 ? 2 : o < 2.4 ? 1 : 0; f = k * S.loop + Math.floor(t * 3) % S.loop; } }
+    const S = SPR[b.type], key = b.z + b.d * .28; let f = 0; if (S.loop) { const sp = b.type === 'refinery' && b.work > W.time - 1.5 ? 13 : b.type === 'crane' ? b.q && b.q.length ? 5 : 1.6 : b.type === 'hq' ? 6 : 7; f = Math.floor(t * sp + (b.id || 0)) % S.loop; if (S.doors) { const o = b.opened ? W.time - b.opened : 9, k = o < .2 ? 1 : o < 1.9 ? 2 : o < 2.4 ? 1 : 0; f = k * S.loop + Math.floor(t * 3) % S.loop; } }
     if (layer === this.sprites) this.shade.add(S.sh[b.face || 0], 0, b.x, 0, b.z, BLACK, .55 * reveal); layer.add(S.base[b.face || 0][f], key, b.x, 0, b.z, col, a, flash, reveal);
     if (S.top && reveal > .6) { const k = (b.recoil || 0) ** 2, g = b.type === 'bombard' ? (k > .3 ? 1 : 0) : (b.spin || 0) * 1.6 % 1 > .5 ? 1 : 0; layer.add(S.top[dirOf(b._th, S.topDirs)][g], key + .02, b.x - Math.sin(b._th) * k * .08, S.pivot[1], b.z - Math.cos(b._th) * k * .08, col, a, flash, 1); }
   },
@@ -305,7 +312,7 @@ const R = {
     b._th = lerpAng(b.pth, b.th, alpha); const m = MODELS[b.type], dmg = 1 - b.hp / b.maxHp; if (b.spinV) { b.spin += b.spinV * dt; b.spinV = Math.max(0, b.spinV - dt * 26); }
     this.paintBuilding(b, t, TEAM_RGB[b.team], b.hitT > W.time - .07 ? .3 : -Math.max(0, dmg - .4) * .5, b.prog); if (!(this.lit(b.x, b.z) || canSee(this.human, b))) return;
     if (b.prog >= 1) {
-      if (b.w > 2) { { const p = dockPoint(b, -.75); this.lamp(p.x, p.z, b.w * .85, .42, b.id); } if (b.type === 'refinery') this.lamp(b.x, b.z, 2.2, .3, b.id + 1); } else this.lamp(b.x, b.z + .4, 1.5, .25, b.id);
+      if (b.w > 2) { { const p = dockPoint(b, -.75); this.lamp(p.x, p.z, b.w * .85, .42, b.id); } if (b.def.role === 'refinery') this.lamp(b.x, b.z, 2.2, .3, b.id + 1); } else this.lamp(b.x, b.z + .4, 1.5, .25, b.id);
       this.chimneys(b, m, 0, dt, dmg > .75 ? 1.5 : 1); if (dmg > .45 && Math.random() < dt * 12 * dmg) this.burn(b.x + (Math.random() - .5) * b.w * .7, m.h * .35, b.z + (Math.random() - .5) * b.d * .5, .4 + dmg * .34); if (m.fires) for (const f of m.fires) if (Math.random() < dt * 9) this.fx.add('flame', b.x + f[0] * FACE_Z[b.face] + f[2] * FACE_X[b.face] + (Math.random() - .5) * .12, f[1] + .1, b.z - f[0] * FACE_X[b.face] + f[2] * FACE_Z[b.face], 0, .7, 0, .34, .24, .3, 1, .4, .08, 1, { heat: 1 });
     } else if (Math.random() < dt * 42) { const a = Math.random() * 4 | 0, k = Math.random() - .5, px = a < 2 ? k * b.w : (a - 2.5) * b.w, pz = a < 2 ? (a - .5) * b.d : k * b.d; this.dust(b.x + px, b.z + pz, .5); if (Math.random() < .5) this.sparks(b.x + px * .8, .3 + b.prog * m.h * .6, b.z + pz * .6, 2, 2); }
   },
@@ -326,6 +333,16 @@ const R = {
     const d = dirOf(h, S.dirs), jig = u.type === 'collector' && u.hs === 'dig' ? Math.sin(t * 46) * .012 : 0; this.shade.add(S.sh[d], 0, x, 0, z, BLACK, .55 * a); L.add(S.base[d][Math.abs(f)], z, x + jig, 0, z, col, a, flash, 1, 0, 1, br);
     if (S.top) { const p = S.pivot, th = u._th, w = u.walk * 2.5, y = p[1] * k + (u.type === 'mech' && mv ? Math.abs(Math.sin(w)) * .06 - .03 : 0), q = r * r, b = u.type === 'tank' ? q * .1 : q * .03, g = u.type === 'mech' && r > .4 ? (u.shotN % 2 ? 1 : 2) : 0; L.add(S.top[dirOf(th, S.topDirs)][g], z + .015, x + Math.sin(h) * p[2] * k - Math.sin(th) * b, y, z + Math.cos(h) * p[2] * k - Math.cos(th) * b, col, a, flash); }
   },
+  /* stratagems: the marked spot, the airship passing over, and whoever is coming down */
+  air(dt, t) {
+    for (const c of W.calls) { if (c.team !== this.human && !this.sees(c.x, c.z)) continue; const s = c.def, k = clamp((c.t + 0) / s.time, 0, 1), col = TEAM_RGB[c.team], blink = .6 + .4 * Math.sin(t * (6 + k * 10)); this.marks.add(6, c.x, 0, c.z, s.r * 1.1, s.r * 1.1, t * .5, ...(s.crew ? col : [1, .32, .14]), .95 * blink); if (k < 1) this.marks.add(6, c.x, 0, c.z, s.r * (2.4 - 1.3 * k), s.r * (2.4 - 1.3 * k), -t, ...col, .7); this.marks.add(7, c.x, 0, c.z, .55, .55, t, ...col, .9); }
+    this.flights = this.flights.filter(f => (f.t = W.time - f.at + (t - W.time)) < f.s.time + 3.4 && f.t > -1);
+    for (const f of this.flights) {
+      const s = f.s, V = 6.4, H = 5.6, rel = s.crew ? s.time - 1.25 : s.time + .4, d = (f.t - rel) * V, sn = Math.sin(f.h), cs = Math.cos(f.h), x = f.x + sn * d, z = f.z + cs * d, S = SPR.airship, dir = dirOf(f.h, S.dirs), col = TEAM_RGB[f.team];
+      if (this.shows(x, z - 4) || this.shows(x, z)) { this.shade.add(S.sh[dir], 0, x + 1.4, 0, z, BLACK, .34); this.sprites.add(S.base[dir][0], z + 60, x, H + Math.sin(t * 2.2) * .08, z, col); if (Math.random() < dt * 14) this.smoke(x - sn * 1.2, H - .5, z - cs * 1.2, .3, .9, .1); }
+      if (s.crew && f.t > rel && f.t < s.time) s.crew.forEach((role, i) => { const a = f.h + PI / 4 + i * PI / 2, k = clamp((f.t - rel - i * .06) / (s.time - rel - i * .06), 0, 1), y = (H - .6) * (1 - k), X = f.x + Math.sin(a) * .6, Z = f.z + Math.cos(a) * .6, U_ = SPR[kindOf(f.team, role)], q = dirOf(f.h, U_.dirs), sw = Math.sin(t * 3 + i * 2) * .1; if (!this.sees(X, Z)) return; this.shade.add(U_.sh[q], 0, X, 0, Z, BLACK, .5 * k); this.sprites.add(U_.base[q][8], Z + 30, X, y, Z, col, 1, 0, 1, sw); this.sprites.add(SPR.chute[0].c, Z + 30.01, X + sw * .4, y + .62, Z, col, 1, 0, 1, sw, .5 + Math.min(.5, k * 3)); });
+    }
+  },
   dead(dt, t) {
     this.corpses = this.corpses.filter(c => (c.t += dt) < c.life);
     for (const c of this.corpses) if (this.sees(c.x, c.z)) { const a = 1 - smooth(c.life - 1.2, c.life, c.t), S = SPR[c.type], col = TEAM_RGB[c.team];
@@ -343,7 +360,7 @@ const R = {
   /* ---------- effects ---------- */
   smoke(x, y, z, s, life = 1.3, vy = .7) { const v = .2 + Math.random() * .09; this.fx.add('puff', x, y, z, (Math.random() - .5) * .3, vy * (.7 + Math.random() * .6), (Math.random() - .5) * .3, life * (.8 + Math.random() * .5), s * .55, s * 1.5, v, v * 1.12, v * 1.36, 1, { drag: .7 }); },
   steam(x, y, z, s, life = .8) { this.fx.add('puff', x, y, z, (Math.random() - .5) * .5, .9 + Math.random() * .5, (Math.random() - .5) * .4, life * (.8 + Math.random() * .4), s * .5, s * 1.5, .78, .86, .88, .92, { drag: 1 }); },
-  dust(x, z, s) { const c = this.map.clime === 'frost' ? [.66, .74, .8] : this.map.clime === 'ash' ? [.46, .36, .35] : [.5, .43, .33]; this.fx.add('dust', x, .12, z, (Math.random() - .5) * .8, .25, (Math.random() - .5) * .3, .45 + Math.random() * .25, s * .5, s * 1.2, ...c, .9, { rot: (Math.random() - .5) * .3 }); },
+  dust(x, z, s) { const c = this.map.clime === 'frost' ? [.66, .74, .8] : this.map.clime === 'ash' ? [.46, .36, .35] : this.map.clime === 'blight' ? [.42, .4, .39] : [.5, .43, .33]; this.fx.add('dust', x, .12, z, (Math.random() - .5) * .8, .25, (Math.random() - .5) * .3, .45 + Math.random() * .25, s * .5, s * 1.2, ...c, .9, { rot: (Math.random() - .5) * .3 }); },
   sparks(x, y, z, n, v, s = .09) { for (let i = 0; i < n; i++) { const a = Math.random() * TAU, q = v * (.4 + Math.random()); this.fx.add('spark', x, y, z, Math.sin(a) * q, 1 + Math.random() * v * .7, Math.cos(a) * q, .22 + Math.random() * .25, s, s * .5, 1, .6, .16, 1, { heat: 1, drag: 1, grav: 7 }); } },
   burn(x, y, z, s) { this.fx.add('flame', x, y, z, (Math.random() - .5) * .2, .55, 0, .36 + Math.random() * .16, s * .75, s, 1, .36, .06, 1, { heat: 1 }); if (Math.random() < .6) this.smoke(x, y + s, z, s * 1.05, 1.4, .95); },
   chimneys(e, m, y, dt, rate) {
@@ -400,6 +417,9 @@ const GameFX = {
     for (let i = 0; i < 5; i++) R.decals.stamp(0, b.x + (Math.random() - .5) * b.w * .7, 0, b.z + (Math.random() - .5) * b.d * .7, b.w * .42, b.d * .42, Math.random() * 6, .018, .022, .034, .85);
   },
   placed(b) { for (let i = 0; i < 14; i++) R.dust(b.x + (Math.random() - .5) * b.w, b.z + (Math.random() - .5) * b.d, .7); Sound.at('place', b.x, b.z, .8); },
+  called(c) { R.flights.push({ x: c.x, z: c.z, h: c.h, team: c.team, s: c.def, at: W.time, t: 0 }); const w = W; R.blasts.push({ t: Math.max(0, c.def.time - 1.7), f: () => { if (W === w) Sound.at('engine', c.x, c.z, .7); } }); if (!c.def.crew) R.blasts.push({ t: c.def.time - .75, f: () => { if (W === w) Sound.at('whistle', c.x, c.z, .7); } }); },
+  landed(u) { if (!R.sees(u.x, u.z)) return; for (let i = 0; i < 4; i++) R.dust(u.x, u.z, .45); R.steam(u.x, .5, u.z, .35, .6); Sound.at('fall', u.x, u.z, .5); },
+  bomb(x, z) { if (!R.sees(x, z)) return; R.beams.add(x - .25, 5, z - .1, x, .1, z, .07, 1, .7, .3, .12); R.boom(x, .2, z, 1.05); R.scrap(x, .5, z, 2, 3); },
   raised(b) { if (R.sees(b.x, b.z)) for (let i = 0; i < 8; i++) R.steam(b.x + (Math.random() - .5) * b.w, .3, b.z + (Math.random() - .5) * b.d, .5, 1); if (b.team === R.human) Sound.at('clank', b.x, b.z, .7); },
   sold(b) { for (let i = 0; i < 14; i++) R.dust(b.x + (Math.random() - .5) * b.w, b.z + (Math.random() - .5) * b.d, .8); R.scrap(b.x, .8, b.z, 8, 2.6); Sound.at('clank', b.x, b.z, .9); },
   underAttack() {}, ready() {}, structureReady() {}, eliminated() {}, over() {},

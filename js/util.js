@@ -6,6 +6,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const hyp = (x, y) => Math.sqrt(x * x + y * y);
+const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); // for names that arrive from another player
 
 /* Sine, cosine and arctangent built only from + - * /, which every browser rounds identically.
    Math.sin and friends may differ in the last digit between browsers, and in an online match one

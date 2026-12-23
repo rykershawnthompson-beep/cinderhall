@@ -12,7 +12,7 @@ const MAT = {
   brick:   [0xa04a35, 0, .92], brickD: [0x743027, 0, .95], stone: [0xc3b494, 0, .9], stoneD: [0x7d7767, 0, .95],
   slate:   [0x3a586b, .15, .62], skin: [0xe0a07a, 0, .7], soot: [0x14181d, .1, .9], coal: [0x2b3442, .55, .28],
   glow:    [0xffb646, 0, .5, 1.7], furnace: [0xff6a1c, 0, .6, 2.6], lens: [0x8ff7de, .1, .2, 1.3], glass: [0x3f6f78, .4, .12],
-  leaf:    [0x5a7050, 0, .95, 0, .85], leafD: [0x43563f, 0, .95, 0, .8], bark: [0x5a4336, 0, .95], rock: [0x66727c, 0, .95, 0, .8], ember: [0xff8a2a, 0, .6, 1.6],
+  leaf:    [0x5a7050, 0, .95, 0, .85], leafD: [0x43563f, 0, .95, 0, .8], bark: [0x5a4336, 0, .95], char: [0x35302f, 0, .95], charL: [0x5b5350, 0, .95], snow: [0xf4f9fc, 0, .9], oil: [0x1a1420, .7, .2], rock: [0x66727c, 0, .95, 0, .8], ember: [0xff8a2a, 0, .6, 1.6],
 };
 
 
@@ -112,28 +112,28 @@ MODELS.swordsman = (() => {
   const b = G();
   b.frus('cloth', .3, .3, .22, .27, .19, 0, .54, 0).box('leather', .29, .05, .23, 0, .42, 0).box('brass', .07, .05, .03, 0, .42, .115);
   b.frus('brass', .27, .2, .08, .2, .06, 0, .62, .1).rivets('brassD', -.09, .56, .15, .09, .56, .15, 4, .02);
-  b.box('coat', .33, .16, .2, 0, .34, -.03);
+  b.box('cloth', .34, .17, .22, 0, .34, -.02).box('leather', .05, .17, .225, 0, .34, -.018);
   b.sph('brass', .1, 0, .82, 0, 1.05, 12).box('ironD', .15, .05, .06, 0, .81, .075).box('lens', .045, .035, .02, -.035, .815, .105).box('lens', .045, .035, .02, .035, .815, .105);
-  b.box('cloth', .03, .11, .2, 0, .93, -.01).box('steel', .12, .05, .05, 0, .755, .085);
+  b.box('team', .05, .15, .25, 0, .945, -.01).box('steel', .12, .05, .05, 0, .755, .085);
   b.cyl('copper', .1, .1, .27, 0, .62, -.17).tor('brass', .1, .014, 0, .7, -.17).tor('brass', .1, .014, 0, .54, -.17).stack(.032, .2, -.07, .72, -.2).stack(.032, .2, .07, .72, -.2);
-  b.sph('brass', .085, -.19, .7, 0, .9, 10).sph('brass', .085, .19, .7, 0, .9, 10);
+  b.sph('team', .105, -.195, .7, 0, .9, 10).sph('team', .105, .195, .7, 0, .9, 10);
   const [l, r] = legs('ironD', 'coat');
-  const arm = G().box('coat', .075, .2, .08, 0, -.1, 0).box('brass', .085, .15, .09, 0, -.25, 0).box('leather', .07, .07, .07, 0, -.35, 0);
+  const arm = G().box('cloth', .08, .2, .085, 0, -.1, 0).box('brass', .085, .15, .09, 0, -.25, 0).box('leather', .07, .07, .07, 0, -.35, 0);
   arm.box('brassD', .2, .035, .05, 0, -.36, .06).cyl('leather', .02, .02, .16, 0, -.36, 0, PI / 2);
   arm.frus('steel', .085, .7, .022, .05, .012, 0, -.36, .45, PI / 2).cyl('brass', .035, .035, .1, 0, -.36, .1, PI / 2);
   for (let i = 0; i < 6; i++) arm.box('iron', .11 - i * .006, .018, .035, 0, -.36, .18 + i * .1);
-  const armL = G().box('coat', .075, .2, .08, 0, -.1, 0).box('brass', .085, .15, .09, 0, -.25, 0).box('leather', .07, .07, .07, 0, -.35, 0);
+  const armL = G().box('cloth', .08, .2, .085, 0, -.1, 0).box('brass', .085, .15, .09, 0, -.25, 0).box('leather', .07, .07, .07, 0, -.35, 0);
   return { h: 1.15, parts: [part(b), part(l, [-.075, .4, 0]), part(r, [.075, .4, 0]), part(arm, [.2, .68, 0]), part(armL, [-.2, .68, 0])], stacks: [[-.07, .95, -.2, .5, .1], [.07, .95, -.2, .5, .1]], muz: [[.6, .7, .2]] };
 })();
 
 MODELS.rifleman = (() => {
   const b = G();
   b.frus('cloth', .27, .3, .2, .25, .17, 0, .56, 0).box('leather', .28, .045, .21, 0, .43, 0).box('brass', .05, .045, .02, 0, .43, .11);
-  b.frus('coat', .24, .24, .2, .27, .2, 0, .32, -.02).box('leather', .05, .34, .02, .02, .56, .1, 0, 0, .5).box('leather', .1, .12, .07, -.17, .4, .02);
+  b.frus('cloth', .25, .28, .21, .33, .25, 0, .32, -.03).box('leather', .05, .34, .02, .02, .56, .1, 0, 0, .5).box('leather', .1, .12, .07, -.17, .4, .02);
   b.sph('skin', .078, 0, .8, .005, 1.1, 10).box('coatD', .16, .05, .1, 0, .74, -.01);
-  b.cyl('coatD', .165, .165, .018, 0, .855, 0).cyl('coatD', .092, .1, .15, 0, .93, 0).cyl('brass', .102, .104, .03, 0, .875, 0);
+  b.cyl('coatD', .165, .165, .018, 0, .855, 0).cyl('coatD', .092, .1, .15, 0, .93, 0).cyl('team', .106, .108, .055, 0, .89, 0);
   b.box('lens', .035, .03, .02, -.03, .81, .075).box('lens', .035, .03, .02, .03, .81, .075).box('brassD', .12, .012, .02, 0, .81, .07);
-  b.box('brass', .09, .03, .13, -.16, .71, 0).box('brass', .09, .03, .13, .16, .71, 0).box('leather', .18, .2, .08, 0, .58, -.14).cyl('copper', .035, .035, .2, .05, .72, -.14, 0, 0, PI / 2);
+  b.box('team', .11, .045, .15, -.16, .71, 0).box('team', .11, .045, .15, .16, .71, 0).box('leather', .18, .2, .08, 0, .58, -.14).cyl('copper', .035, .035, .2, .05, .72, -.14, 0, 0, PI / 2);
   const [l, r] = legs('leather', 'coat', .09);
   const arm = G().box('cloth', .07, .2, .075, 0, -.09, 0).box('leather', .06, .16, .065, -.03, -.22, .05, -.6);
   // the long flintlock is held level, so it is modelled along -y of the raised arm
@@ -335,6 +335,36 @@ MODELS.bombard = (() => {
   return { h: 1.7, parts: [part(b), part(h, [0, .92, 0]), part(g, [0, .28, .4], 1)], stacks: [[-.2, 1.65, -.4, .9, .18], [.2, 1.65, -.4, .9, .18]], muz: [[1.65, 1.2, 0]] };
 })();
 
+MODELS.crane = (() => {
+  const b = G().slab(1.96, 1.96);
+  b.box('brick', .92, .56, .8, -.42, .42, -.42).box('stone', 1.0, .08, .88, -.42, .74, -.42).frus('slate', 1.0, .3, .88, .5, .1, -.42, .93, -.42).window(-.42, .44, -.01, .22, .28).box('team', .94, .09, .05, -.42, .66, -.01).stack(.1, 1.15, -.66, .5, -.72).stack(.07, .9, -.4, .5, -.76);
+  b.cyl('copper', .2, .2, .72, .58, .38, -.62, PI / 2).tor('brass', .202, .024, .58, .38, -.42, 0).tor('brass', .202, .024, .58, .38, -.82, 0).pipe('brass', .035, [[.58, .56, -.62], [.58, .86, -.62], [.2, .86, -.3]]);
+  // lattice mast
+  for (const [x, z] of [[-.2, -.2], [.2, -.2], [-.2, .2], [.2, .2]]) b.box('iron', .075, 2.35, .075, x + .22, 1.3, z + .16);
+  for (let i = 0; i < 5; i++) { const y = .42 + i * .44, s = i % 2 ? 1 : -1; b.box('brass', .46, .05, .05, .22, y + .22, .37).box('brass', .46, .05, .05, .22, y + .22, -.05).box('brass', .05, .05, .46, .43, y + .22, .16).box('brass', .05, .05, .46, .01, y + .22, .16).box('ironD', .035, .58, .035, .22, y, .37, 0, 0, s * .72).box('ironD', .035, .58, .035, .43, y, .16, s * .72); }
+  b.cyl('stoneD', .4, .44, .22, .22, .25, .16).cyl('ironD', .3, .3, .1, .22, 2.5, .16).rivets('brass', -.02, .38, .56, .46, .38, .56, 4, .05);
+  // building stock in the yard
+  for (let i = 0; i < 3; i++) b.box('steel', .1, .08, .74, -.72 + i * .13, .2 + (i % 2) * .05, .52, 0, .08 * i); for (let i = 0; i < 5; i++) b.box('brick', .2, .11, .13, -.28 + (i % 2) * .14, .21 + (i >> 1) * .11, .68); b.box('wood', .3, .24, .3, .72, .27, .7, 0, .3).box('woodD', .32, .04, .32, .72, .4, .7, 0, .3);
+  b.cyl('ironD', .025, .035, .7, -.86, .5, .86).box('glow', .1, .13, .1, -.86, .9, .86).frus('brass', .15, .07, .15, .02, .02, -.86, 1.0, .86);
+  const j = G().cyl('brass', .27, .3, .12, 0, .02, 0).box('team', .4, .34, .44, 0, .26, -.06).box('glow', .26, .14, .03, 0, .3, .17).frus('slate', .46, .1, .5, .3, .3, 0, .48, -.06).box('ironD', .34, .32, .3, 0, .12, -.98).box('brass', .38, .05, .34, 0, .24, -.98);
+  for (const s of [-1, 1]) { j.box('iron', .055, .06, 2.9, s * .13, .1, .28).box('iron', .04, .05, 1.75, s * .075, .36, .98, .1); for (let i = 0; i < 6; i++) j.box('ironD', .03, .34, .03, s * .1, .22, .32 + i * .27, (i % 2 ? 1 : -1) * .75); }
+  j.box('iron', .07, .8, .07, 0, .78, -.18, -.12).pipe('steel', .014, [[0, 1.16, -.22], [0, .42, 1.62]]).pipe('steel', .014, [[0, 1.16, -.22], [0, .24, -1.0]]).sph('brass', .06, 0, 1.18, -.22).cyl('brass', .09, .09, .3, 0, .1, 1.64, 0, 0, PI / 2); for (let i = 0; i < 4; i++) j.box('brass', .3, .035, .05, 0, .1, .4 + i * .32);
+  const hook = G().cyl('steel', .014, .014, .8, 0, -.4, 0).box('brass', .12, .12, .1, 0, -.82, 0).box('steel', .74, .08, .1, 0, -1.06, 0).box('steel', .74, .025, .18, 0, -1.02, 0).box('steel', .74, .025, .18, 0, -1.1, 0).cyl('ironD', .012, .012, .36, -.14, -.94, 0, 0, 0, -.9).cyl('ironD', .012, .012, .36, .14, -.94, 0, 0, 0, .9);
+  const winch = G().gear('brass', .24, .07, 11, 0, 0, 0, PI / 2);
+  return { h: 2.5, parts: [part(b), part(j, [.22, 2.58, .16]), part(hook, [0, .08, 1.5], 1), part(winch, [.22, .74, .44])], stacks: [[-.66, 1.75, -.72, 1.8, .26], [-.4, 1.5, -.76, 1.2, .2]] };
+})();
+
+/* ================= in the air ================= */
+MODELS.airship = (() => {
+  const g = G(), hull = (mat, a, b, c, y) => { const s = new THREE.SphereGeometry(1, 26, 16); s.scale(a, b, c); s.computeVertexNormals(); g.add(s, mat, 0, y, 0); };
+  hull('team', .62, .58, 1.75, .3); for (const [z, r] of [[-1.05, .8], [-.55, .955], [0, 1.0], [.55, .955], [1.05, .8]]) { const t = new THREE.TorusGeometry(1, .035, 5, 30); t.scale(.64 * r, .6 * r, 1); g.add(t, 'brass', 0, .3, z); }
+  g.sph('brass', .17, 0, .3, 1.68, 1, 14).frus('brassD', .07, .72, .5, .07, .22, 0, .72, -1.5).frus('brassD', .07, .6, .46, .07, .2, 0, -.1, -1.5, PI).box('team', .05, .4, .3, 0, .82, -1.66).box('brassD', .95, .06, .42, 0, .3, -1.52).box('team', .4, .05, .2, -.46, .3, -1.72).box('team', .4, .05, .2, .46, .3, -1.72);
+  g.box('wood', .42, .26, 1.3, 0, -.5, .1).frus('woodD', .42, .16, 1.3, .22, 1.0, 0, -.68, .1, PI).box('brass', .46, .05, 1.34, 0, -.37, .1).box('glow', .44, .1, .22, 0, -.48, .42).box('glow', .44, .1, .22, 0, -.48, .02).box('soot', .3, .05, .6, 0, -.78, -.05);
+  for (const s of [-1, 1]) { for (const z of [-.4, .55]) g.cyl('ironD', .018, .018, .5, s * .2, -.2, z, 0, 0, s * .18); g.cyl('iron', .11, .11, .42, s * .42, -.42, -.32, PI / 2).cyl('brass', .12, .09, .08, s * .42, -.42, -.56, PI / 2).box('iron', .22, .05, .1, s * .3, -.42, -.32).box('steel', .05, .62, .03, s * .42, -.42, -.62, 0, 0, .5).box('steel', .05, .62, .03, s * .42, -.42, -.62, 0, 0, .5 + PI / 2); }
+  g.stack(.05, .2, 0, -.3, -.75); return { h: 1.4, parts: [part(g)] };
+})();
+const chute = () => { const g = G(), n = 10; for (let i = 0; i < n; i++) { const a = i / n * TAU, b = (i + 1) / n * TAU, P = [], ring = (r, y, q) => [Math.cos(q) * r, y, Math.sin(q) * r], L = [[.62, 0], [.52, .24], [.28, .4], [0, .46]]; for (let k = 0; k < 3; k++) { const [r0, y0] = L[k], [r1, y1] = L[k + 1], p = ring(r0, y0, a), q = ring(r0, y0, b), u = ring(r1, y1, a), v = ring(r1, y1, b); P.push(...p, ...u, ...q, ...q, ...u, ...v); } const s = new THREE.BufferGeometry(); s.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); s.computeVertexNormals(); g.add(s, i % 2 ? 'team' : 'cloth', 0, .95, 0); if (i % 2) g.pipe('ironD', .008, [[Math.cos(a) * .6, .96, Math.sin(a) * .6], [0, .2, 0]]); } return g; };
+
 /* ================= scenery ================= */
 MODELS.pithead = (() => {
   const b = G();
@@ -353,12 +383,23 @@ function spire(r, w, h, lean = .3) { // a splintered tooth of rock
 }
 const crag = (seed, big) => { const r = new RNG('crag' + seed), g = G(); if (big) { g.add(spire(r, r.range(.62, .8), r.range(1.9, 2.7)), 'rock', r.range(-.15, .15), 0, -.1); for (let i = 0; i < 4; i++) { const a = i * 1.7 + r.next(), d = r.range(.55, .8); g.add(spire(r, r.range(.34, .52), r.range(.7, 1.6)), 'rock', Math.cos(a) * d, 0, Math.sin(a) * d * .8); } } else for (let i = 0; i < 3; i++) g.add(spire(r, r.range(.2, .38), r.range(.28, .72), .2), 'rock', (i - 1) * .32 + r.range(-.08, .08), 0, r.range(-.2, .2)); return g; };
 const conifer = seed => { const r = new RNG('fir' + seed), g = G().cyl('bark', .05, .1, .6, 0, .28, 0, 0, 0, 0, 7), n = 4, H = r.range(1.7, 2.1); for (let j = 0; j < n; j++) { const y = .42 + j / n * (H - .5), w = .56 * (1 - j / n * .72) * r.range(.92, 1.08), h = H / n * 1.25, k = 11, P = [], top = [r.range(-.03, .03), y + h, 0], rim = Array.from({ length: k * 2 }, (_, i) => { const a = i / (k * 2) * TAU + j, q = i % 2 ? w * .66 : w * r.range(.95, 1.15); return [Math.cos(a) * q, y - (i % 2 ? -.05 : r.range(.04, .12)), Math.sin(a) * q]; }); rim.forEach((p, i) => { const q = rim[(i + 1) % rim.length]; P.push(...p, ...top, ...q, ...p, ...q, 0, y + .06, 0); }); const c = new THREE.BufferGeometry(); c.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); c.computeVertexNormals(); g.add(c, j % 2 ? 'leaf' : 'leafD', 0, 0, 0); } return g; };
-const limb = (g, r, x, y, z, a, tilt, len, w, depth) => { const dx = Math.sin(tilt) * Math.cos(a), dz = Math.sin(tilt) * Math.sin(a), dy = Math.cos(tilt), X = x + dx * len, Y = y + dy * len, Z = z + dz * len; const c = new THREE.CylinderGeometry(w * .55, w, len * 1.06, 6), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx, dy, dz)); c.applyQuaternion(q); g.add(c, 'bark', (x + X) / 2, (y + Y) / 2, (z + Z) / 2); const ends = []; if (depth > 0) for (let i = 0; i < (depth > 1 ? 3 : 2); i++) ends.push(...limb(g, r, X, Y, Z, a + r.range(-1.5, 1.5) + i * 2.1, clamp(tilt + r.range(-.2, .75), 0, 1.5), len * r.range(.55, .75), w * .55, depth - 1)); else ends.push([X, Y, Z]); return ends; };
+const limb = (g, r, x, y, z, a, tilt, len, w, depth) => { const dx = Math.sin(tilt) * Math.cos(a), dz = Math.sin(tilt) * Math.sin(a), dy = Math.cos(tilt), X = x + dx * len, Y = y + dy * len, Z = z + dz * len; const c = new THREE.CylinderGeometry(w * .55, w, len * 1.06, 6), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx, dy, dz)); c.applyQuaternion(q); g.add(c, g.skin || 'bark', (x + X) / 2, (y + Y) / 2, (z + Z) / 2); const ends = []; if (depth > 0) for (let i = 0; i < (depth > 1 ? 3 : 2); i++) ends.push(...limb(g, r, X, Y, Z, a + r.range(-1.5, 1.5) + i * 2.1, clamp(tilt + r.range(-.2, .75), 0, 1.5), len * r.range(.55, .75), w * .55, depth - 1)); else ends.push([X, Y, Z]); return ends; };
 /* a clump: a dark heart covered in pointed leaves */
 const leaves = (g, r, R_, mat, x, y, z) => { g.add(jag(new THREE.IcosahedronGeometry(R_ * .8, 1), r, .85, 1.1, .8), 'leafD', x, y, z); const P = [], v = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3(), n = 34; for (let i = 0; i < n; i++) { const q = 1 - 2 * (i + .5) / n, a = i * 2.39996, s = Math.sqrt(1 - q * q); v.set(Math.cos(a) * s, q * .85, Math.sin(a) * s); u.set(-v.z, -.5 + r.range(-.4, .2), v.x).normalize(); w.crossVectors(v, u).normalize(); const L = R_ * r.range(.42, .62), b = R_ * r.range(.15, .22), k = R_ * .82, tip = v.clone().multiplyScalar(k * 1.02).addScaledVector(w, w.y > 0 ? -L : L).addScaledVector(v, .05), base = v.clone().multiplyScalar(k), l = base.clone().lerp(tip, .45).addScaledVector(u, b).addScaledVector(v, .05), m = base.clone().lerp(tip, .45).addScaledVector(u, -b).addScaledVector(v, .02); P.push(...base.toArray(), ...l.toArray(), ...tip.toArray(), ...base.toArray(), ...tip.toArray(), ...m.toArray()); } const c = new THREE.BufferGeometry(); c.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); c.computeVertexNormals(); const N = c.attributes.normal, Q = c.attributes.position; for (let i = 0; i < N.count; i++) { v.set(Q.getX(i), Q.getY(i), Q.getZ(i)).normalize(); u.set(N.getX(i), N.getY(i), N.getZ(i)); if (u.dot(v) < 0) u.negate(); u.lerp(v, .55).normalize(); N.setXYZ(i, u.x, u.y, u.z); } return g.add(c, mat, x, y, z); };
 const oak = seed => { const r = new RNG('oak' + seed), g = G(), ends = limb(g, r, 0, 0, 0, r.range(0, 6), r.range(.02, .16), .62, .11, 1); ends.concat([[0, 1.18, 0], [.22, 1.0, .12], [-.24, 1.05, .06]]).forEach(([x, y, z], i) => leaves(g, r, r.range(.27, .4), i % 2 ? 'leaf' : 'leafD', x * 1.15, y + .1, z * 1.15)); return g; };
 const snag = seed => { const r = new RNG('snag' + seed), g = G(); limb(g, r, 0, 0, 0, r.range(0, 6), r.range(.05, .2), .68, .1, 2); return g; };
 const coalHeap = seed => { const g = G(), r = new RNG('coal' + seed); for (let i = 0; i < 8; i++) { const a = i * 2.4 + seed, d = .08 + i * .04; g.add(jag(new THREE.OctahedronGeometry(r.range(.17, .3) * (1 - i * .035), 0), r, .75, 1.25, 1.2), 'coal', Math.cos(a) * d, r.range(.05, .15), Math.sin(a) * d, r.next() * 2, r.next() * 6); } for (let i = 0; i < 4; i++) { const a = i * 1.9 + seed * 2; g.add(jag(new THREE.OctahedronGeometry(r.range(.06, .1), 0), r, .8, 1.3), i % 2 ? 'ember' : 'furnace', Math.cos(a) * .27, .13, Math.sin(a) * .22 + .06, r.next() * 6); } return g; };
+/* the dead forest: burnt trunks, what the saws left, and the machines that did it */
+const roots = (g, r, w, n = 5) => { for (let i = 0; i < n; i++) { const a = i / n * TAU + r.range(-.4, .4), L = r.range(.28, .5); g.add(new THREE.CylinderGeometry(.012, w * .42, L, 5), g.skin, Math.sin(a) * (w * .7 + L * .36), .05, Math.cos(a) * (w * .7 + L * .36), 1.35, a, 0); } return g; };
+const embers = (g, r, n, w, h) => { for (let i = 0; i < n; i++) { const a = r.range(-.5, 1.2), y = r.range(.1, h); g.box(r.chance(.4) ? 'furnace' : 'ember', r.range(.03, .06), r.range(.05, .16), .03, Math.sin(a) * w * (1 - y / h * .3), y, Math.cos(a) * w * (1 - y / h * .3), 0, a, r.range(-.4, .4)); } return g; };
+const charred = seed => { const r = new RNG('char' + seed), g = G(); g.skin = 'char'; const w = r.range(.11, .17), ends = limb(g, r, 0, 0, 0, r.range(0, 6), r.range(.04, .22), r.range(.75, 1.0), w, 2); for (const [x, y, z] of ends) if (r.chance(.4)) g.add(new THREE.CylinderGeometry(.004, .022, .2, 5), 'charL', x, y + .07, z, r.range(-.4, .4), 0, r.range(-.4, .4)); g.add(new THREE.CylinderGeometry(.01, w * .5, .34, 5), 'charL', r.range(-.05, .05), .95, .02, r.range(-.2, .2)); roots(g, r, w); return embers(g, r, r.int(1, 4), w * .95, .75); };
+const stump = seed => { const r = new RNG('stump' + seed), g = G(), w = r.range(.19, .27), h = r.range(.2, .42); g.skin = 'char'; g.cyl('char', w * .92, w * 1.12, h, 0, h / 2, 0, 0, 0, 0, 9); if (seed % 2) g.cyl('wood', w * .84, w * .84, .02, 0, h + .005, 0, 0, 0, 0, 9).tor('woodD', w * .5, .012, 0, h + .015, 0).tor('woodD', w * .25, .012, 0, h + .015, 0); else for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; g.add(new THREE.CylinderGeometry(.008, w * .34, r.range(.14, .42), 4), i % 2 ? 'charL' : 'char', Math.sin(a) * w * .6, h + .08, Math.cos(a) * w * .6, r.range(-.15, .15)); } if (seed === 3) g.gear('steel', .26, .03, 14, .06, h + .1, .02, 1.25, .5); roots(g, r, w); return embers(g, r, r.int(0, 2), w, h); };
+const log = seed => { const r = new RNG('log' + seed), g = G(), L = r.range(1.0, 1.5), w = r.range(.12, .17), a = r.range(-.5, .5); g.skin = 'char'; const q = G(); q.cyl('char', w * .8, w, L, 0, 0, 0, 0, 0, PI / 2, 9).cyl('wood', w * .72, w * .72, .02, -L / 2 - .005, 0, 0, 0, 0, PI / 2, 9).cyl('woodD', w * .4, w * .4, .03, -L / 2 - .005, 0, 0, 0, 0, PI / 2, 9); for (let i = 0; i < 4; i++) q.add(new THREE.CylinderGeometry(.012, .035, r.range(.18, .42), 5), 'charL', r.range(-.4, .45) * L, w + .06, r.range(-.05, .05), r.range(-.7, .7), 0, r.range(-.5, .5)); return embers(g.merge(q, 0, w * .85, 0, 0, a), r, 2, w, .2); };
+const ruin = () => [G().cyl('rust', .15, .15, 1.1, 0, .12, 0, 0, .4, PI / 2).tor('iron', .16, .035, -.44, .12, .19, 0, .4 + PI / 2).tor('iron', .16, .035, .44, .12, -.19, 0, .4 + PI / 2).cyl('soot', .11, .11, .02, -.51, .12, .22, 0, .4, PI / 2).cyl('oil', .3, .34, .02, -.62, .01, .3), G().gear('steel', .46, .035, 18, 0, .2, 0, 1.15, .5, .1, 'rust').cyl('rust', .1, .1, .12, 0, .2, 0, 1.15, .5),
+  G().box('iron', .6, .34, .4, 0, .17, 0, .1, .5, .08).gear('rust', .2, .07, 9, .12, .3, .24, PI / 2 - .2, .5).cyl('rust', .08, .1, .4, -.16, .46, -.06, .2).box('oil', .9, .015, .7, .1, .008, .12, 0, .3), G().cyl('rust', .19, .19, .5, 0, .2, 0, 0, .7, PI / 2 - .12).tor('ironD', .195, .022, -.12, .2, .1, 0, .7 + PI / 2).tor('ironD', .195, .022, .12, .2, -.1, 0, .7 + PI / 2).cyl('oil', .26, .32, .02, -.36, .012, .26), G().box('rust', .1, .7, .1, 0, .3, 0, .25, 0, .4).box('rust', .1, .5, .1, .3, .2, .1, -.4, 0, -.6).gear('brassD', .22, .06, 9, -.24, .1, .16, .3, .4)];
+/* snow lies on whatever faces up */
+const snowed = (g, up, low = 0) => { const s = _c.setHex(MAT.snow[0]).convertSRGBToLinear().clone(); for (let i = 0; i < g.p.length / 9; i++) { const k = i * 9, y = (g.p[k + 1] + g.p[k + 4] + g.p[k + 7]) / 3, n = (g.n[k + 1] + g.n[k + 4] + g.n[k + 7]) / 3; if (n < up || y < low) continue; for (let v = 0; v < 3; v++) { const a = (i * 3 + v); g.c[a * 3] = s.r; g.c[a * 3 + 1] = s.g; g.c[a * 3 + 2] = s.b; g.m[a * 4] = 0; g.m[a * 4 + 3] = 0; } } return g; };
+const snowFir = seed => { const r = new RNG('cap' + seed), g = conifer(seed); const tier = []; for (let j = 0; j < 4; j++) tier.push(j); const H = 1.95; for (const j of tier) { const y = .42 + j / 4 * (H - .5), w = .56 * (1 - j / 4 * .72) * .8, h = H / 4 * 1.25, k = 9, P = [], top = [0, y + h + .035, .0], rim = Array.from({ length: k * 2 }, (_, i) => { const a = i / (k * 2) * TAU + j * 1.3, q = i % 2 ? w * .55 : w * r.range(.8, 1.12); return [Math.cos(a) * q, y + h * (1 - q / w * .8) * .92 + .05, Math.sin(a) * q]; }); rim.forEach((p, i) => { const q = rim[(i + 1) % rim.length]; P.push(...p, ...top, ...q); }); const c = new THREE.BufferGeometry(); c.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); c.computeVertexNormals(); g.add(c, 'snow'); } return g; };
 /* litter of the coal wars, half sunk in the ground */
 const junk = () => [G().gear('iron', .36, .1, 12, 0, .08, 0, 1.0, .4, .2), G().cyl('rust', .11, .11, .9, 0, .09, 0, 0, .5, PI / 2).tor('brassD', .12, .03, .3, .09, -.17, 0, 2.07), G().gear('brassD', .24, .08, 9, 0, .14, 0, 1.25, -.5).box('iron', .5, .06, .1, .26, .04, .16, 0, .7), G().box('wood', .34, .26, .3, 0, .12, 0, .14, .5, .1).box('woodD', .5, .04, .08, .3, .05, .2, 0, -.6)];
 const chunk = () => G().box('iron', .22, .1, .26, 0, 0, 0).gear('brass', .14, .05, 7, .04, .06, .02, .4);
@@ -416,5 +457,5 @@ const POSE = {
   factory(set, b, t) { const o = b.opened ? 1 - smooth(1.6, 3, W.time - b.opened) : 0; set(1, 0, 0, 0, 0, 0, Math.sin(t * .35 + b.id) * .75); set(2, 0, 0, 0, 0, o * .92, 0); set(3, 0, 0, t * .7); set(4, 0, 0, -t * 1.05 + .2); },
   gatling(set, b) { set(1, 0, b._th); set(2, 0, 0, b.spin); },
   bombard(set, b) { set(1, 0, b._th); set(2, 0, 0, 0, 0, 0, -b.recoil * b.recoil * .34); },
-  pithead(set, b, t) { set(1, t * .9); },
+  pithead(set, b, t) { set(1, t * .9); }, airship() {},
 };

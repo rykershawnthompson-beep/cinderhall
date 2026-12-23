@@ -17,21 +17,21 @@ const LANDS = {
   crags: { name: 'Broken crags', note: 'Scattered peaks and winding lanes.' },
   wood:  { name: 'Blackwood', note: 'Dense forest with clearings and trails.' },
 };
-const CLIMES = ['moor', 'ash', 'frost'];
+const CLIMES = { moor: 'Green moor', ash: 'Burning ash', frost: 'Snow', blight: 'Dead forest' };
 
-function generateMap(seedText, sizeKey = 'medium', landKey = 'random', players = 2) {
+function generateMap(seedText, sizeKey = 'medium', landKey = 'random', players = 2, climeKey = 'random') {
   for (let attempt = 0; attempt < 40; attempt++) {
-    const m = tryMap(seedText, sizeKey, landKey, players, attempt);
+    const m = tryMap(seedText, sizeKey, landKey, players, attempt, climeKey);
     if (m) { m.attempt = attempt; return m; }
   }
   throw new Error('Could not generate a battlefield for seed ' + seedText);
 }
 
-function tryMap(seedText, sizeKey, landKey, K, attempt) {
+function tryMap(seedText, sizeKey, landKey, K, attempt, climeKey) {
   const rng = new RNG(hashSeed([seedText, sizeKey, K, attempt].join('|')));
   const N = SIZES[sizeKey].n[K], C = N / 2;
   const land = landKey === 'random' ? new RNG(seedText + 'land').pick(Object.keys(LANDS)) : landKey;
-  const clime = new RNG(seedText + 'clime').pick(CLIMES);
+  const clime = has(CLIMES, climeKey) ? climeKey : new RNG(seedText + 'blight').chance(.27) ? 'blight' : new RNG(seedText + 'clime').pick(['moor', 'ash', 'frost']); // looks only; the ground is the same in every scenery
   const noise = new Noise(rng);
   const t = new Uint8Array(N * N), coal = new Float32Array(N * N);
   const I = (x, y) => y * N + x, inb = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
@@ -274,7 +274,8 @@ function tryMap(seedText, sizeKey, landKey, K, attempt) {
 const CLIME_MAP = { // the same inks as the battlefield
   moor:  { ground: [70, 98, 76], forest: [28, 74, 66], rock: [116, 132, 142], water: [30, 138, 146] },
   ash:   { ground: [98, 70, 62], forest: [158, 70, 38], rock: [74, 64, 76], water: [242, 98, 26] },
-  frost: { ground: [146, 166, 172], forest: [62, 116, 120], rock: [88, 112, 132], water: [34, 96, 148] },
+  frost: { ground: [198, 210, 218], forest: [74, 122, 128], rock: [104, 126, 146], water: [34, 96, 148] },
+  blight: { ground: [96, 88, 80], forest: [54, 42, 44], rock: [124, 118, 116], water: [70, 92, 30] },
 };
 function paintMap(map, img) {
   const { N, t } = map, pal = CLIME_MAP[map.clime], d = img.data;

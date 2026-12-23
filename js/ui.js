@@ -6,7 +6,7 @@ let ME = 0;                                               // which side this scr
 const issue = c => Net.match ? Net.match.send(c) : obey(ME, c), idsOf = L => L.map(u => u.id), r2 = v => Math.round(v * 100) / 100;
 const KEYS = [
   ['W A S D', 'Move the view. Arrow keys, the screen edge and middle drag work too. Mouse wheel zooms'],
-  ['Left click', 'Select. Drag to box-select, double-click for all of one kind on screen'],
+  ['Left click', 'Select. Drag to box-select, double-click for all of one kind on screen. Clicking one of your buildings opens its build menu'],
   ['Shift + click', 'Add to or remove from the selection'],
   ['Q', 'Select your whole army'],
   ['Right-click drag', 'Red box: your selected troops attack the enemies inside, each one taking the target it can kill fastest'],
@@ -15,8 +15,10 @@ const KEYS = [
   ['F, then click', 'Attack-move: advance and fight everything on the way'],
   ['G', 'Stop'],
   ['Alt or Ctrl + 1 to 9', 'Make a control group. Press the number to select it, twice to jump to it'],
-  ['E, R, T', 'Works, Infantry and Vehicles tabs. Z X C V B N builds from the open tab'],
+  ['E, R, T, L', 'Works, Infantry, Vehicles and Coal tabs. Z X C V B N M builds from the open tab'],
+  ['O', 'Switch to the next building of the open tab. Every barracks, factory, refinery and crane has its own queue'],
   ['Right click a card', 'Cancel that item for a refund. Shift + click queues five'],
+  ['J, K', 'Call in a stratagem, then click a place you can see. Command points come from fighting, and a little from building'],
   ['H, Space', 'Jump to headquarters, or to the last event'],
   ['Y, U', 'Repair or sell a building'],
   ['Touch', 'Drag to scroll, pinch to zoom, tap to select or order, hold then drag to box-select'],
@@ -33,8 +35,13 @@ const CURSORS = (() => {
   };
 })();
 
+const CALL_ICON = {
+  drop: `<path d='M4 17C4 8 12 4 20 4s16 4 16 13l-8-3-8 3-8-3z' fill='currentColor'/><path d='M5 18l13 13M35 18L22 31M20 18v12' fill='none'/><path d='M15 29h10v8H15z' fill='#ffcf7a'/>`,
+  strike: `<path d='M15 12h10v13l-5 10-5-10z' fill='#ffcf7a'/><path d='M13 4h14l-3 8h-8z' fill='currentColor'/><path d='M4 34l5-4M36 34l-5-4M20 36v2' fill='none'/>`,
+};
+
 const UI = {
-  sel: [], groups: {}, tab: 'works', mode: null, placing: null, mouse: { x: 0, y: 0, in: false }, drag: null, keys: new Set(), pings: [], paused: true, speed: 1, shown: 0, hover: null, last: null, hud: 0, mapT: 0, baseT: 0, alarms: {}, art: {},
+  sel: [], groups: {}, tab: 'works', mode: null, placing: null, from: {}, placeFrom: 0, calling: '', mouse: { x: 0, y: 0, in: false }, drag: null, keys: new Set(), pings: [], paused: true, speed: 1, shown: 0, hover: null, last: null, hud: 0, mapT: 0, baseT: 0, alarms: {}, art: {},
 
   init() {
     this.over = $('over'); this.g2 = this.over.getContext('2d'); this.mini = $('mini'); this.mg = this.mini.getContext('2d'); this.base = document.createElement('canvas'); this.fogC = document.createElement('canvas');
@@ -43,7 +50,7 @@ const UI = {
     this.bindField(); this.bindMini(); this.bindBar(); this.bindKeys(); this.buildCards();
   },
   reset() {
-    this.sel = []; this.groups = {}; this.mode = this.placing = this.drag = null; this.pings = []; this.alarms = {}; this.last = null; this.shown = W.teams[ME].credits; $('wire').textContent = '';
+    this.sel = []; this.groups = {}; this.mode = this.placing = this.drag = null; this.from = {}; this.crewKey = ''; this.pings = []; this.alarms = {}; this.last = null; this.shown = W.teams[ME].credits; $('wire').textContent = ''; this.buildCalls();
     this.base.width = this.base.height = this.fogC.width = this.fogC.height = W.N; this.baseT = this.mapT = 0; this.setTab('works'); this.showSel(); this.setHint();
     $('roster').innerHTML = W.teams.map(t => `<li id="ro${t.id}" style="--c:${TEAMS[t.id].ui}">${t.id === ME ? 'You' : esc(Game.who(t.id, true))}</li>`).join('');
   },
@@ -69,7 +76,7 @@ const UI = {
   bld() { return this.sel.length === 1 && this.sel[0].bld && this.sel[0].team === ME ? this.sel[0] : null; },
   select(list, add) {
     if (add) { const s = new Set(this.sel.filter(e => e.unit && e.team === ME)); const all = list.every(e => s.has(e)); for (const e of list) if (e.unit && e.team === ME) all ? s.delete(e) : s.add(e); this.sel = [...s]; } else this.sel = list;
-    if (this.sel.length) Sound.ui('select'); this.showSel();
+    if (this.sel.length) Sound.ui('select'); const b = this.bld(); if (b && b.def.makes) { this.from[b.def.makes] = b.id; this.setTab(b.def.makes); } this.showSel(); // clicking a building opens its own queue
   },
   box(x0, y0, x1, y1, add) {
     const L = W.units.filter(u => { if (u.team !== ME || !u.shown) return false; const p = R.screen(u._x, u._y + .4, u._z); return p.x > x0 && p.x < x1 && p.y > y0 && p.y < y1; });
@@ -95,12 +102,12 @@ const UI = {
   orderAt(e, x, z, queued) {
     const units = this.mine(), army = units.filter(u => u.def.weapons.length), dig = units.filter(u => u.def.harvest), b = this.bld();
     const q = queued ? 1 : 0, go = L => issue(['move', idsOf(L), r2(x), r2(z), 0, q]);
-    if (b && b.def.makes) { issue(['rally', b.id, r2(x), r2(z)]); this.ping(x, z, [.55, 1, .85]); Sound.ui('order'); return; }
+    if (b && rallies(b)) { issue(['rally', b.id, r2(x), r2(z)]); this.ping(x, z, [.55, 1, .85]); Sound.ui('order'); return; }
     if (!units.length) return; x = clamp(x, 1, W.N - 1); z = clamp(z, 1, W.N - 1);
     if (e && e.team !== ME && army.length && !e.dead) { issue(['hit', idsOf(army), e.id, q]); this.ping(e.x, e.z, [1, .35, .25], 7); if (dig.length) go(dig); Sound.ui('order'); return; }
     if (dig.length) {
       const i = cellOf(x, z); let tile = -1; if (W.map.coal[i] > 5) tile = i; else for (const o of [1, -1, W.N, -W.N]) if (W.map.coal[i + o] > 5) tile = i + o;
-      if (e && e.type === 'refinery' && e.team === ME) { issue(['back', idsOf(dig)]); { const p = dockPoint(e); this.ping(p.x, p.z, [1, .8, .4]); } if (!army.length) { Sound.ui('order'); return; } }
+      if (e && e.def.role === 'refinery' && e.team === ME) { issue(['back', idsOf(dig)]); { const p = dockPoint(e); this.ping(p.x, p.z, [1, .8, .4]); } if (!army.length) { Sound.ui('order'); return; } }
       else if (tile >= 0) { issue(['dig', idsOf(dig), tile]); this.ping(x, z, [1, .8, .4]); if (!army.length) { Sound.ui('order'); return; } }
       else if (!army.length) { go(dig); this.ping(x, z, [.55, 1, .85]); Sound.ui('order'); return; } else go(dig);
     }
@@ -109,13 +116,13 @@ const UI = {
   act(k) {
     if (k === 'amove') { if (this.army().length) this.setMode(this.mode === 'amove' ? null : 'amove'); }
     else if (k === 'stop') { if (this.mine().length) issue(['stop', idsOf(this.mine())]); Sound.ui('order'); }
-    else if (k === 'primary') { const b = this.bld(); if (b) { issue(['main', b.id]); this.say(b.def.name + ' is now the main one', 'good'); this.showSel(); } }
+
     else if (k === 'repair') { const b = this.bld(); if (b) this.fix(b); } else if (k === 'sell') { const b = this.bld(); if (b) { issue(['sell', b.id]); this.select([]); } }
   },
   fix(b) { if (b.hp >= b.maxHp - 1) { this.say(b.def.name + ' is undamaged'); return; } const on = !b.repair; issue(['fix', b.id, on]); Sound.ui('click'); this.say(on ? 'Repairing ' + b.def.name : 'Repairs stopped'); this.showSel(); },
-  setMode(m) { this.mode = m; this.placing = null; this.setHint(); },
+  setMode(m) { this.mode = m; this.placing = null; this.setHint(); this.syncCalls(); },
   setHint() {
-    const t = this.placing ? `Place the ${BUILDINGS[this.placing].name}. Right-click to put it off` : this.mode === 'amove' ? 'Attack-move: click where to advance' : this.mode === 'repair' ? 'Click a damaged building to repair it' : this.mode === 'sell' ? 'Click a building to sell it for half its cost' : '';
+    const t = this.placing ? `Place the ${BUILDINGS[this.placing].name}. Right-click to put it off` : this.mode === 'call' ? STRATS[this.calling].hint + '. Right-click to put it off' : this.mode === 'amove' ? 'Attack-move: click where to advance' : this.mode === 'repair' ? 'Click a damaged building to repair it' : this.mode === 'sell' ? 'Click a building to sell it for half its cost' : '';
     $('hint').hidden = !t; $('hint').textContent = t; $('bRepair').setAttribute('aria-pressed', this.mode === 'repair'); $('bSell').setAttribute('aria-pressed', this.mode === 'sell');
   },
 
@@ -153,7 +160,7 @@ const UI = {
         clearTimeout(hold); const T_ = this.touch, n = touches.size; touches.delete(e.pointerId); if (n > 1 || !T_) { this.touch = null; return; } this.touch = null;
         if (T_.box && this.drag) { this.endDrag(false); return; } if (this.placing) { this.mouse.x = x; this.mouse.y = y; this.tryPlace(false); return; } if (T_.moved || e.type === 'pointercancel') return;
         if (this.mode) { this.useMode(x, y); return; } const hit = this.pick(x, y), own = hit && hit.team === ME;
-        if (own && !(hit.type === 'refinery' && this.mine().some(u => u.def.harvest))) { const now = performance.now(); if (lastTap && lastTap.e === hit && now - lastTap.t < 380) this.same(hit); else this.select([hit]); lastTap = { e: hit, t: now }; } else if (this.mine().length || this.bld()) this.command(x, y); else if (hit) this.select([hit]); return;
+        if (own && !(hit.def.role === 'refinery' && this.mine().some(u => u.def.harvest))) { const now = performance.now(); if (lastTap && lastTap.e === hit && now - lastTap.t < 380) this.same(hit); else this.select([hit]); lastTap = { e: hit, t: now }; } else if (this.mine().length || this.bld()) this.command(x, y); else if (hit) this.select([hit]); return;
       }
       if (this.drag) this.endDrag(e.shiftKey);
     };
@@ -172,6 +179,10 @@ const UI = {
   scrollBy(dx, dy) { const k = 1 / R.k, q = k / VIEW.S; R.cam.tx += dx * k; R.cam.tz += dy * q; R.cam.x += dx * k; R.cam.z += dy * q; },
   useMode(x, y, keep) {
     const h = this.pick(x, y), g = this.ground(x, y);
+    if (this.mode === 'call') {
+      const k = this.calling, no = canCall(ME, k, g.x, g.z); if (no === 'ok') { issue(['call', k, r2(g.x), r2(g.z)]); Sound.ui('telegraph', 1); this.setMode(null); return; }
+      Sound.ui('deny'); this.say({ dark: 'Your side has to be able to see that place', ground: 'Nobody can land there', points: 'Not enough command points' }[no] || 'That cannot be called in', 'bad', 1.5); return;
+    }
     if (this.mode === 'amove') { const a = this.army(); if (h && h.team !== ME) { issue(['hit', idsOf(a), h.id, keep ? 1 : 0]); this.ping(h.x, h.z, [1, .35, .25], 7); } else { issue(['move', idsOf(a), r2(g.x), r2(g.z), 1, keep ? 1 : 0]); this.ping(g.x, g.z, [1, .45, .3]); } Sound.ui('order'); if (!keep) this.setMode(null); return; }
     if (!h || !h.bld || h.team !== ME) { Sound.ui('deny'); return; }
     if (this.mode === 'repair') this.fix(h); else { issue(['sell', h.id]); this.sel = this.sel.filter(e => e !== h); this.showSel(); } if (!keep) this.setMode(null);
@@ -180,7 +191,7 @@ const UI = {
   /* which way a refinery put down here would turn; worked out again only when the mouse moves on or the coal has changed */
   facing(x, y, d) { const key = x + ',' + y + ',' + (W.time | 0); if (this.faceKey !== key) { this.faceKey = key; this.faceIs = faceCoal(x, y, d.w, d.h); } return this.faceIs; },
   tryPlace() {
-    const s = this.spot(), t = this.placing; if (W.teams[ME].ready === t && placeCheck(ME, t, s.x, s.y).ok) { issue(['build', t, s.x, s.y]); this.placing = null; this.setHint(); this.syncBar(true); }
+    const s = this.spot(), t = this.placing, m = this.maker(this.placeFrom); if (m && m.ready === t && placeCheck(ME, t, s.x, s.y).ok) { issue(['build', t, s.x, s.y, m.id]); this.placing = null; this.setHint(); this.syncBar(true); }
     else { Sound.ui('deny'); this.say(placeCheck(ME, t, s.x, s.y).reach ? 'The ground is not clear there' : 'Too far from your other buildings', 'bad', 1.5); }
   },
 
@@ -197,10 +208,12 @@ const UI = {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (c === 'Escape') { this.setMode(null); return; } if (c === 'Space') { e.preventDefault(); if (this.last) this.look(this.last.x, this.last.z); return; }
       if (c === 'KeyQ') { const L = W.units.filter(u => u.team === ME && !u.dead && u.def.weapons.length); if (L.length) this.select(L); else { Sound.ui('deny'); this.say('You have no troops yet', '', 1.5); } return; }
-      const tab = { KeyE: 'works', KeyR: 'infantry', KeyT: 'vehicles' }[c]; if (tab) { this.setTab(tab); return; }
+      const tab = { KeyE: 'works', KeyR: 'infantry', KeyT: 'vehicles', KeyL: 'coal' }[c]; if (tab) { this.setTab(tab); return; }
+      if (c === 'KeyO') { const L = this.crew(); if (L.length > 1) { const i = L.indexOf(this.at()[0]); this.pickMaker(L[(this.from[this.tab] === -1 ? 0 : i + 1) % L.length].id); } return; }
+      const call = FACTIONS[W.teams[ME].fac].calls.find(q => 'Key' + STRATS[q].key === c); if (call) { this.call(call); return; }
       if (c === 'KeyF') this.act('amove'); else if (c === 'KeyG') this.act('stop'); else if (c === 'KeyY') this.setMode(this.mode === 'repair' ? null : 'repair'); else if (c === 'KeyU') this.setMode(this.mode === 'sell' ? null : 'sell');
-      else if (c === 'KeyH') { const h = W.blds.find(b => b.team === ME && b.type === 'hq') || W.blds.find(b => b.team === ME); if (h) { this.look(h.x, h.z); this.select([h]); } }
-      else { const t = TABS[this.tab].find(q => 'Key' + DEFS[q].key === c); if (t) this.order(t, e.shiftKey ? 5 : 1); }
+      else if (c === 'KeyH') { const h = W.blds.find(b => b.team === ME && b.def.role === 'hq') || W.blds.find(b => b.team === ME); if (h) { this.look(h.x, h.z); this.select([h]); } }
+      else { const t = this.kinds().find(q => 'Key' + DEFS[q].key === c); if (t) this.order(t, e.shiftKey ? 5 : 1); }
     });
     window.addEventListener('keyup', e => this.keys.delete(e.code));
   },
@@ -236,34 +249,71 @@ const UI = {
     for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { this.setTab(b.dataset.tab); Sound.ui('click'); };
     $('bRepair').onclick = () => { this.setMode(this.mode === 'repair' ? null : 'repair'); Sound.ui('click'); }; $('bSell').onclick = () => { this.setMode(this.mode === 'sell' ? null : 'sell'); Sound.ui('click'); };
     $('bar').addEventListener('contextmenu', e => e.preventDefault());
+    $('crew').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || this.paused) return; const id = +b.dataset.m, m = this.maker(id); if (this.from[this.tab] === id && m && !m.camp && id > 0) this.look(m.x, m.z); this.pickMaker(id); Sound.ui('click'); });
+    $('calls').addEventListener('click', e => { const b = e.target.closest('button'); if (b) this.call(b.dataset.call); });
     $('sel').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.act) this.act(b.dataset.act); else if (b.dataset.t) this.select(this.sel.filter(u => u.type === b.dataset.t)); });
   },
   buildCards() {
-    this.cards = {}; for (const tab in TABS) for (const t of TABS[tab]) {
-      const d = DEFS[t], c = document.createElement('button'); c.className = 'card'; c.id = 'card-' + t; c.innerHTML = `<div class="pic"></div><em>${d.cost}</em><div class="nm">${d.name}</div><kbd>${d.key}</kbd><b class="cnt"></b><span class="state" hidden></span>`;
-      c.onclick = e => this.order(t, e.shiftKey ? 5 : 1); c.oncontextmenu = e => { e.preventDefault(); if (this.paused) return; if (inQueue(ME, t)) { issue(['drop', t]); if (this.placing === t) this.setMode(null); Sound.ui('click'); this.syncBar(true); } };
+    this.cards = {}; for (const f in FACTIONS) for (const tab in FACTIONS[f].tabs) for (const t of FACTIONS[f].tabs[tab]) {
+      const d = DEFS[t], c = document.createElement('button'); c.className = 'card'; c.id = 'card-' + t; c.innerHTML = `<div class="pic"></div><em>${d.cost}</em><div class="nm">${d.label || d.name}</div><kbd>${d.key}</kbd><b class="cnt"></b><span class="state" hidden></span>`;
+      c.onclick = e => this.order(t, e.shiftKey ? 5 : 1); c.oncontextmenu = e => { e.preventDefault(); if (this.paused) return; const has = m => m.ready === t || m.q.some(i => i.type === t), A = this.at().filter(has), L = A.length ? A : d.bld ? this.crew().filter(has).slice(0, 1) : []; if (L.length) { for (const m of L) { issue(['drop', t, m.id]); if (this.placing === t && this.placeFrom === m.id) this.setMode(null); } Sound.ui('click'); this.syncBar(true); } };
       c.onpointerenter = e => { if (e.pointerType !== 'touch') this.tip(t); }; c.onpointerleave = () => { $('tip').hidden = true; this.tipT = null; }; this.cards[t] = c;
     }
   },
   setArt(art) { this.art = art; for (const t in this.cards) this.cards[t].querySelector('.pic').style.backgroundImage = `url(${art[t]})`; },
-  setTab(t) { this.tab = t; for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-selected', b.dataset.tab === t); $('cards').replaceChildren(...TABS[t].map(k => this.cards[k])); $('tip').hidden = true; if (W) this.syncBar(true); },
+  setTab(t) { this.tab = t; for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-selected', b.dataset.tab === t); $('cards').dataset.tab = t; $('cards').replaceChildren(...this.kinds().map(k => this.cards[k])); $('tip').hidden = true; if (W && W.teams) this.syncBar(true); },
+
+  /* ---------- which building an order goes to ---------- */
+  kinds(tab = this.tab) { return FACTIONS[W && W.teams ? W.teams[ME].fac : 'iron'].tabs[tab]; },
+  maker(id) { return id === 0 ? W.teams[ME].camp : W.byId.get(id); },
+  crew(tab = this.tab) { return makers(ME, tab).sort((a, b) => (b.def.role === 'hq') - (a.def.role === 'hq') || a.id - b.id); },
+  /* the building picked under the tabs, or all of them */
+  at(tab = this.tab) { const L = this.crew(tab); if (this.from[tab] === -1 && L.length > 1 && tab !== 'works') return L; const m = L.find(q => q.id === this.from[tab]) || L[0]; return m ? [m] : []; },
+  pickMaker(id) { this.from[this.tab] = id; const b = this.bld(), m = this.maker(id); if (b && m && !m.camp && b.def.makes === this.tab) { this.sel = [m]; this.showSel(); } this.syncBar(true); },
+  crewName(m, L) { const same = L.filter(q => q.type === m.type); return m.camp ? 'Survivors' : m.def.short + (same.length > 1 ? ' ' + (same.indexOf(m) + 1) : ''); },
+  syncCrew() {
+    const box = $('crew'), L = this.crew(), A = this.at(), all = A.length > 1; box.hidden = L.length < 2; if (L.length < 2) { this.crewKey = ''; return; }
+    const key = this.tab + L.map(m => m.id) + '|' + (all ? 'all' : A[0].id); if (key !== this.crewKey) {
+      this.crewKey = key; const chip = (id, name, on) => `<button type="button" data-m="${id}" aria-pressed="${on}" title="${name}">${name}<b></b><i></i></button>`;
+      box.innerHTML = L.map(m => chip(m.id, this.crewName(m, L), !all && m === A[0])).join('') + (this.tab === 'works' ? '' : chip(-1, `All ${L.length}`, all));
+    }
+    L.forEach((m, i) => { const b = box.children[i], h = m.q[0]; b.querySelector('b').textContent = m.ready ? '!' : m.q.length || ''; b.querySelector('i').style.setProperty('--w', (m.ready ? 100 : h ? h.done * 100 : 0) + '%'); b.classList.toggle('ready', !!m.ready); });
+  },
+
+  /* ---------- stratagems ---------- */
+  buildCalls() {
+    const k = FACTIONS[W.teams[ME].fac].calls; $('callBtns').innerHTML = k.map(c => { const s = STRATS[c]; return `<button type="button" data-call="${c}" title="${s.name} (${s.key}): ${s.cost} command ${s.cost > 1 ? 'points' : 'point'}. ${s.desc}"><svg viewBox="0 0 40 40" aria-hidden="true">${CALL_ICON[c]}</svg><span>${s.short}</span><b>${s.cost}</b><kbd>${s.key}</kbd></button>`; }).join(''); this.cpWas = 0; this.syncCalls();
+  },
+  call(k) {
+    if (this.paused || W.teams[ME].out || !STRATS[k]) return; const s = STRATS[k], cp = W.teams[ME].cp; if (this.mode === 'call' && this.calling === k) { this.setMode(null); Sound.ui('click'); return; }
+    if (cp < s.cost) { Sound.ui('deny'); this.say(`The ${s.name} needs ${s.cost} command ${s.cost > 1 ? 'points' : 'point'}. Fighting earns them`, 'bad', 1.5); return; } this.calling = k; this.setMode('call'); Sound.ui('click');
+  },
+  syncCalls() {
+    if (!W.teams || !W.teams[ME]) return; const cp = W.teams[ME].cp, n = Math.floor(cp + 1e-6); $('cpNum').textContent = n; $('cpBar').style.setProperty('--w', (cp - n) * 100 + '%');
+    for (const b of $('callBtns').children) { const s = STRATS[b.dataset.call]; b.classList.toggle('poor', cp < s.cost); b.setAttribute('aria-pressed', this.mode === 'call' && this.calling === b.dataset.call); }
+    if (n > this.cpWas && !document.body.classList.contains('menu')) { const s = FACTIONS[W.teams[ME].fac].calls.map(k => STRATS[k]).filter(q => q.cost <= n && q.cost > this.cpWas).pop(); if (s) { this.say(`${s.name} is available. Press ${s.key}`, 'good'); Sound.ui('ready', .5); } } this.cpWas = n;
+  },
   tip(t) {
     const d = DEFS[t], need = missing(ME, t), row = (a, b) => b ? `<dt>${a}</dt><dd>${b}</dd>` : ''; this.tipT = t;
-    $('tip').innerHTML = `<h3>${d.name}</h3><p>${d.desc}</p><dl>${row('Cost', d.cost + ' credits')}${row('Time', d.time + ' seconds')}${row('Strong against', d.good)}${row('Weak against', d.bad)}</dl>${need.length ? `<p class="need">Needs ${need.map(n => DEFS[n].name).join(' and ')}</p>` : ''}`; $('tip').hidden = false;
+    $('tip').innerHTML = `<h3>${d.name}</h3><p>${d.desc}</p><dl>${row('Cost', d.cost + ' credits')}${row('Time', d.time + ' seconds')}${row('Strong against', d.good)}${row('Weak against', d.bad)}</dl>${need.length ? `<p class="need">Needs ${this.names(need)}</p>` : ''}`; $('tip').hidden = false;
   },
+  names(roles) { return roles.map(r => DEFS[kindOf(ME, r)].name).join(' and '); },
   order(t, n = 1) {
-    if (this.paused || W.teams[ME].out) return; const d = DEFS[t], tm = W.teams[ME];
-    if (d.bld && tm.ready === t) { this.placing = this.placing === t ? null : t; this.mode = null; this.setHint(); Sound.ui('click'); return; }
-    const r = canEnqueue(ME, t); if (r === 'ok') issue(['make', t, n]);
-    if (r === 'ok') Sound.ui('click'); else { Sound.ui('deny'); this.say({ locked: 'Needs ' + missing(ME, t).map(q => DEFS[q].name).join(' and '), busy: tm.ready ? `Place the ${DEFS[tm.ready].name} first` : 'Already building something', max: 'You already have a headquarters', full: 'That queue is full' }[r], 'bad', 1.5); } this.syncBar(true);
+    if (this.paused || W.teams[ME].out) return; const d = DEFS[t], tab = d.tab, L = this.crew(tab), A = this.at(tab);
+    if (d.bld) { const m = [...A, ...L].find(q => q.ready === t); if (m) { const off = this.placing === t && this.placeFrom === m.id; this.from[tab] = m.id; this.setMode(null); if (!off) { this.placing = t; this.placeFrom = m.id; } this.setHint(); Sound.ui('click'); this.syncBar(true); return; } }
+    const why = A.map(m => canEnqueue(ME, t, m)); let to = A.filter((m, i) => why[i] === 'ok'); if (!to.length && d.bld) to = L.filter(m => canEnqueue(ME, t, m) === 'ok').slice(0, 1); // a free crane takes the order when the picked site is busy
+    if (to.length) { for (const m of to) issue(['make', t, n, m.id]); if (d.bld) this.from[tab] = to[0].id; Sound.ui('click'); }
+    else { const r = why[0] || 'none', w = L.find(m => m.ready); Sound.ui('deny'); this.say({ locked: 'Needs ' + this.names(missing(ME, t)), busy: w ? `Place the ${DEFS[w.ready].name} first` : L.length > 1 ? 'Every building site is busy' : 'Already building something. A crane lets you build two at once', max: 'You already have a headquarters', full: 'That queue is full', none: 'You have nowhere to build that' }[r], 'bad', 1.5); } this.syncBar(true);
   },
   syncBar(force) {
     const tm = W.teams[ME], now = performance.now(); if (!force && now - this.hud < 90) return; this.hud = now;
-    for (const t of TABS[this.tab]) {
-      const c = this.cards[t], d = DEFS[t], q = tm.q[d.tab], n = q.filter(i => i.type === t).length, head = q[0] && q[0].type === t ? q[0] : null, ready = tm.ready === t, lock = missing(ME, t).length > 0 || (!!d.max && !ready && !head && countB(ME, t) >= d.max);
-      c.classList.toggle('lock', lock); c.classList.toggle('ready', ready); c.classList.toggle('wait', !!head && tm.broke > W.time - .3); c.querySelector('.pic').style.setProperty('--p', head ? head.done : n ? 0 : 1); c.querySelector('.cnt').textContent = d.unit && n ? n : ''; const s = c.querySelector('.state'); s.hidden = !ready; if (ready) s.textContent = this.placing === t ? 'Placing' : 'Ready to place';
+    if (this.placing) { const m = this.maker(this.placeFrom); if (!m || m.dead || m.ready !== this.placing) { this.placing = null; this.setHint(); } }
+    this.syncCrew(); this.syncCalls(); const crew = this.crew(), at = this.at(), look = this.tab === 'works' ? [...at, ...crew.filter(m => !at.includes(m))] : at;
+    for (const t of this.kinds()) {
+      const c = this.cards[t], d = DEFS[t], n = look.reduce((s, m) => s + m.q.filter(i => i.type === t).length, 0), ready = look.some(m => m.ready === t), hm = !ready && look.find(m => m.q[0] && m.q[0].type === t), head = hm && hm.q[0], lock = missing(ME, t).length > 0 || (!!d.max && !ready && !head && countB(ME, d.role) >= d.max);
+      c.classList.toggle('lock', lock); c.classList.toggle('ready', ready); c.classList.toggle('wait', !!head && tm.broke > W.time - .3); c.querySelector('.pic').style.setProperty('--p', head ? head.done : n ? 0 : 1); c.querySelector('.cnt').textContent = d.unit && n ? n : ''; const s = c.querySelector('.state'); s.hidden = !ready; if (ready) s.textContent = this.placing === t ? 'Placing' : 'Click to place';
     }
-    for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('busy', tm.q[b.dataset.tab].length > 0 || b.dataset.tab === 'works' && !!tm.ready);
+    for (const b of document.querySelectorAll('#tabs button')) { const L = makers(ME, b.dataset.tab), done = L.some(m => m.ready); b.classList.toggle('busy', !done && L.some(m => m.q.length)); b.classList.toggle('ready', done); }
     $('money').classList.toggle('low', tm.broke > W.time - .5); $('clock').textContent = fmtTime(W.time); if (tm.broke > W.time - .2) this.alarm('broke', 'Not enough credits. Production is waiting', 'bad', 20);
     if (this.sel.length) this.syncSel();
   },
@@ -274,15 +324,15 @@ const UI = {
     const P = $('sel'), L = this.sel; if (!L.length) { P.hidden = true; return; } P.hidden = false; const e = L[0], own = e.team === ME, kinds = {}; for (const u of L) (kinds[u.type] = kinds[u.type] || []).push(u);
     const act = (k, t, key) => `<button data-act="${k}">${t}${key ? `<kbd>${key}</kbd>` : ''}</button>`; let acts = '';
     if (own && e.unit) acts = (this.army().length ? act('amove', 'Attack-move', 'F') : '') + act('stop', 'Stop', 'G');
-    if (own && e.bld) acts = (e.def.makes && W.blds.filter(b => b.team === ME && b.def.makes === e.def.makes).length > 1 && primaryFor(ME, e.def.makes) !== e ? act('primary', 'Make main') : '') + act('repair', e.repair ? 'Stop repair' : 'Repair') + act('sell', 'Sell');
+    if (own && e.bld) acts = act('repair', e.repair ? 'Stop repair' : 'Repair') + act('sell', 'Sell');
     P.innerHTML = `<div class="who">${Object.entries(kinds).map(([t, u]) => `<button data-t="${t}" title="${DEFS[t].name}"><img alt="${DEFS[t].name}" src="${this.art[t] || ''}">${u.length > 1 ? `<b>${u.length}</b>` : ''}<i></i></button>`).join('')}</div>${L.length === 1 ? `<div class="info"><strong>${DEFS[e.type].name}</strong><span id="selInfo"></span></div>` : ''}<div class="acts">${acts}</div>`;
     this.selKey = this.stateOf(e); this.syncSel();
   },
-  stateOf(e) { return e.bld ? `${e.repair} ${e.def.makes && primaryFor(e.team, e.def.makes) === e}` : ''; }, // what the buttons of the panel depend on
+  stateOf(e) { return e.bld ? `${e.repair}` : ''; }, // what the buttons of the panel depend on
   syncSel() {
     const live = this.sel.filter(e => !e.dead && (e.team === ME || W.reveal || (e.unit ? R.lit(e.x, e.z) : true))); if (live.length !== this.sel.length) { this.sel = live; this.showSel(); return; } if (live[0] && this.stateOf(live[0]) !== this.selKey) { this.showSel(); return; }
     for (const b of $('sel').querySelectorAll('.who button')) { const u = live.filter(e => e.type === b.dataset.t), h = u.reduce((s, e) => s + e.hp / e.maxHp, 0) / u.length; b.querySelector('i').style.cssText = `--w:${h * 100}%;--h:${h > .6 ? '#58c9ad' : h > .3 ? '#f0b04a' : '#e0523c'}`; }
-    const s = $('selInfo'); if (s && live[0]) { const e = live[0]; s.textContent = `${Math.ceil(e.hp)} of ${e.maxHp} strength` + (e.def.harvest ? `, carrying ${Math.floor(e.cargo)} coal` : '') + (e.team !== ME ? `, ${Game.who(e.team)}` : e.def.makes ? ', right-click sets the gathering point' : ''); }
+    const s = $('selInfo'); if (s && live[0]) { const e = live[0]; s.textContent = `${Math.ceil(e.hp)} of ${e.maxHp} strength` + (e.def.harvest ? `, carrying ${Math.floor(e.cargo)} coal` : '') + (e.team !== ME ? `, ${Game.who(e.team)}` : e.bld && e.q.length ? `, making ${DEFS[e.q[0].type].name}${e.q.length > 1 ? ` and ${e.q.length - 1} more` : ''}` : e.bld && rallies(e) ? ', right-click sets the gathering point' : ''); }
   },
 
   /* ---------- messages ---------- */
@@ -291,7 +341,8 @@ const UI = {
   hooks: {
     underAttack(t, by) { if (t.team !== ME) return; const p = { x: t.x, z: t.z }; if (t.bld) UI.alarm('base', 'Your base is under attack', 'bad', 14, p, 'alarm'); else if (t.def.harvest) UI.alarm('dig', 'A coal collector is under attack', 'bad', 14, p, 'alarm'); else UI.alarm('army', 'Your troops are engaged', 'bad', 25, p, 'telegraph'); },
     ready(u) { if (u.team === ME) UI.alarm('r' + u.type, u.def.name + ' ready', 'good', 2.5, { x: u.x, z: u.z }, 'ready'); },
-    structureReady(team, type) { if (team !== ME) return; UI.say(DEFS[type].name + ' is ready to place', 'good'); Sound.ui('ready', .7); if (!UI.placing && !UI.mode && !UI.drag && UI.tab === 'works') { UI.placing = type; UI.setHint(); } UI.syncBar(true); },
+    structureReady(team, type, m) { if (team !== ME) return; UI.say(`${DEFS[type].name} is ready. Click it in the sidebar to place it`, 'good'); Sound.ui('ready', .7); UI.syncBar(true); }, // it waits there: nothing jumps onto the mouse
+    called(c) { GameFX.called(c); if (c.team === ME || !R.lit(c.x, c.z)) return; const near = [...W.units, ...W.blds].some(e => e.team === ME && hyp(e.x - c.x, e.z - c.z) < c.def.r + 3); if (near || !c.def.crew) UI.alarm('call' + c.k, c.def.warn, 'bad', 3, { x: c.x, z: c.z }, near ? 'alarm' : 'telegraph'); },
     eliminated(team) { const li = $('ro' + team); if (li) li.classList.add('out'); if (team !== ME) { UI.say(Game.who(team) + ' has been destroyed', 'good'); Sound.ui('telegraph', 1); } else if (Net.match) Game.fallen(); },
     over(o) { setTimeout(() => { if (W.over === o) Game.finish(o); }, 2200); /* the battle may have been left by then */ },
   },
@@ -304,10 +355,12 @@ const UI = {
     if (this.drag && this.drag.red) { const d = this.drag; for (const e of this.foesIn(Math.min(d.x, d.x1), Math.min(d.y, d.y1), Math.max(d.x, d.x1), Math.max(d.y, d.y1))) aim.add(e); }
     for (const e of aim) if (e.unit ? e.shown : canSee(ME, e)) { if (e.unit) M.add(1, e._x, 0, e._z, e.r * 1.35 + .16, e.r * 1.35 + .16, -t * .8, 1, .26, .16, .95); else M.add(2, e.x, 0, e.z, e.w / 2 + .14, e.d / 2 + .14, 0, 1, .26, .16, .7); }
     const b = this.bld(); if (b && b.rally) { M.add(1, b.rally.x, gy(b.rally.x, b.rally.z), b.rally.z, .5, .5, -t, 1, .82, .45, .95); const n = Math.min(26, hyp(b.rally.x - b.x, b.rally.z - b.z) / .8 | 0); for (let i = 1; i < n; i++) { const k = (i + t * 1.4 % 1) / n, x = lerp(b.x, b.rally.x, k), z = lerp(b.iz + b.d, b.rally.z, k); M.add(3, x, gy(x, z), z, .13, .13, 0, 1, .82, .45, .85); } }
+    if (this.mode === 'call' && this.mouse.in) { const g = this.ground(this.mouse.x, this.mouse.y), s = STRATS[this.calling], c = canCall(ME, this.calling, g.x, g.z) === 'ok' ? [.5, 1, .82] : [1, .25, .18]; M.add(6, g.x, 0, g.z, s.r * 1.1, s.r * 1.1, t * .3, ...c, .95); M.add(7, g.x, 0, g.z, .6, .6, 0, ...c, .95); }
+
     this.pings = this.pings.filter(p => (p.t += .016) < .6); for (const p of this.pings) { const k = 1 - p.t / .6, s = .45 + k * .7; R.top.add(p.tile, p.x, 0, p.z, s, s, 0, ...p.c, Math.min(1, k * 1.8)); }
     if (this.placing) {
       const s = this.spot(), d = BUILDINGS[this.placing], c = placeCheck(ME, this.placing, s.x, s.y); let i = 0; for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) { const g = c.cells[i++] && c.reach; M.add(2, s.x + x + .5, 0, s.y + y + .5, .48, .48, 0, ...(g ? [.35, 1, .7] : [1, .25, .18]), .75); }
-      R.ghost(this.placing, s.x + d.w / 2, s.y + d.h / 2, c.ok, this.placing === 'refinery' ? this.facing(s.x, s.y, d) : 0);
+      R.ghost(this.placing, s.x + d.w / 2, s.y + d.h / 2, c.ok, d.role === 'refinery' ? this.facing(s.x, s.y, d) : 0);
       if (d.weapons.length) { const r = d.weapons[0].range + .8; M.add(6, s.x + d.w / 2, 0, s.y + d.h / 2, r, r, t * .03, .5, 1, .82, .6); }
       for (const o of W.blds) if (o.team === ME && o.prog >= 1) M.add(2, o.x, 0, o.z, o.w / 2 + .1, o.d / 2 + .1, 0, .5, 1, .82, .25);
     }
@@ -325,7 +378,7 @@ const UI = {
   },
   cursor() {
     const h = this.hover, u = this.mine(), foe = h && h.team !== ME; let c = 'base';
-    if (this.drag && this.drag.red) { const d = this.drag; if (Math.abs(d.x1 - d.x) < 7 && Math.abs(d.y1 - d.y) < 7) return; c = 'foe'; } else if (this.placing) c = 'base'; else if (this.mode === 'repair' || this.mode === 'sell') c = h && h.bld && !foe ? 'fix' : 'no'; else if (this.mode === 'amove') c = 'foe';
+    if (this.drag && this.drag.red) { const d = this.drag; if (Math.abs(d.x1 - d.x) < 7 && Math.abs(d.y1 - d.y) < 7) return; c = 'foe'; } else if (this.placing) c = 'base'; else if (this.mode === 'call') { const g = this.ground(this.mouse.x, this.mouse.y); c = canCall(ME, this.calling, g.x, g.z) !== 'ok' ? 'no' : STRATS[this.calling].crew ? 'go' : 'foe'; } else if (this.mode === 'repair' || this.mode === 'sell') c = h && h.bld && !foe ? 'fix' : 'no'; else if (this.mode === 'amove') c = 'foe';
     else if (foe && this.army().length) c = 'foe'; else if (h && h.team === ME) c = 'pick'; else if (u.length && !this.drag) { c = 'go'; if (u.some(q => q.def.harvest) && !this.army().length) { const g = this.ground(this.mouse.x, this.mouse.y); if (W.map.coal[cellOf(g.x, g.z)] > 5) c = 'dig'; } }
     if (c !== this.cur) { this.cur = c; this.over.style.cursor = CURSORS[c]; }
   },

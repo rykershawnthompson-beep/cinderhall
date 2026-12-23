@@ -3,17 +3,19 @@
 const NAMES = [['Ash', 'Coal', 'Iron', 'Brass', 'Soot', 'Raven', 'Hollow', 'Black', 'Copper', 'Grim', 'Kettle', 'Furnace', 'Widow', 'Tallow', 'Slag', 'Gallows'], ['moor', 'ford', 'mere', 'gate', 'fell', 'wick', 'crag', 'dale', 'burn', 'holm', 'march', 'heath', 'reach', 'combe', 'stead', 'tarn']];
 const newName = () => { const p = a => a[Math.random() * a.length | 0]; return p(NAMES[0]) + p(NAMES[1]) + ' ' + (1 + Math.random() * 99 | 0); };
 
+const goodCols = c => Array.isArray(c) && c.length === 4 && c.every(v => Number.isInteger(v) && v >= 0 && v < PALETTE.length) && new Set(c).size === 4;
+
 const Game = {
-  acc: 0, playing: false, slow: 0, set: { foes: ['foreman', '', ''], size: 'medium', land: 'random', seed: newName() },
+  acc: 0, playing: false, slow: 0, set: { foes: ['foreman', '', ''], size: 'medium', land: 'random', clime: 'random', cols: [0, 1, 2, 3], seed: newName() }, dye: -1, // dye: the row whose colours are open
 
   async boot() {
     if (!window.THREE) return;
     try { R.init($('gl')); } catch (e) { $('boot').textContent = 'This browser could not start its graphics. Turn on hardware acceleration or try another browser.'; console.error(e); return; }
-    try { const s = JSON.parse(localStorage.getItem('cinderhall') || '{}'); if (Array.isArray(s.foes) && s.foes.length === 3 && s.foes.every(f => f === '' || LEVELS[f])) this.set.foes = s.foes; if (SIZES[s.size]) this.set.size = s.size; if (s.land === 'random' || LANDS[s.land]) this.set.land = s.land; if (typeof s.name === 'string') Net.name = cleanName(s.name); if (s.sound === false) $('cSound').checked = Sound.on = false; if (s.music === false) $('cMusic').checked = Sound.music = false; } catch (e) { }
-    if (!Net.name) Net.name = 'Player ' + (10 + Math.random() * 90 | 0); this.palette = TEAMS.map(t => ({ ...t })); W = { time: 2 }; UI.init(); try { await R.prepare(k => { $('boot').textContent = 'Inking the plates, ' + Math.round(k * 100) + '%'; }); } catch (e) { $('boot').textContent = 'This browser could not draw the artwork. Update it or try another browser.'; console.error(e); return; } UI.setArt(R.portraits()); FX = { ...GameFX }; for (const k in UI.hooks) FX[k] = UI.hooks[k];
+    try { const s = JSON.parse(localStorage.getItem('cinderhall') || '{}'); if (Array.isArray(s.foes) && s.foes.length === 3 && s.foes.every(f => f === '' || LEVELS[f])) this.set.foes = s.foes; if (SIZES[s.size]) this.set.size = s.size; if (s.land === 'random' || LANDS[s.land]) this.set.land = s.land; if (has(CLIMES, s.clime)) this.set.clime = s.clime; if (goodCols(s.cols)) this.set.cols = s.cols; if (typeof s.name === 'string') Net.name = cleanName(s.name); if (s.sound === false) $('cSound').checked = Sound.on = false; if (s.music === false) $('cMusic').checked = Sound.music = false; } catch (e) { }
+    if (!Net.name) Net.name = 'Player ' + (10 + Math.random() * 90 | 0); this.palette = PALETTE; W = { time: 2 }; UI.init(); try { await R.prepare(k => { $('boot').textContent = 'Inking the plates, ' + Math.round(k * 100) + '%'; }); } catch (e) { $('boot').textContent = 'This browser could not draw the artwork. Update it or try another browser.'; console.error(e); return; } UI.setArt(R.portraits()); FX = { ...GameFX }; for (const k in UI.hooks) FX[k] = UI.hooks[k];
     this.menu(); this.bind(); $('boot').remove(); this.last = performance.now(); requestAnimationFrame(t => this.loop(t));
   },
-  save() { try { localStorage.setItem('cinderhall', JSON.stringify({ name: Net.name, foes: this.set.foes, size: this.set.size, land: this.set.land, sound: Sound.on, music: Sound.music })); } catch (e) { } },
+  save() { try { localStorage.setItem('cinderhall', JSON.stringify({ name: Net.name, foes: this.set.foes, size: this.set.size, land: this.set.land, clime: this.set.clime, cols: this.set.cols, sound: Sound.on, music: Sound.music })); } catch (e) { } },
 
   colours(order) { order.forEach((c, i) => { Object.assign(TEAMS[i], this.palette[c]); TEAM_RGB[i] = HEX(this.palette[c].color); }); },
 
@@ -22,9 +24,9 @@ const Game = {
 
   /* ---------- menu ---------- */
   menu() {
-    this.playing = false; ME = 0; UI.paused = true; document.body.classList.add('menu'); $('hint').hidden = true; this.colours([0, 1, 2, 3]);
+    this.playing = false; ME = 0; UI.paused = true; document.body.classList.add('menu'); $('hint').hidden = true; this.colours(this.set.cols); this.dye = -1;
     const opt = (v, t, s) => `<option value="${v}"${v === s ? ' selected' : ''}>${t}</option>`;
-    $('fSize').innerHTML = Object.entries(SIZES).map(([k, s]) => opt(k, s.name, this.set.size)).join(''); $('fLand').innerHTML = opt('random', 'Any', this.set.land) + Object.entries(LANDS).map(([k, l]) => opt(k, l.name, this.set.land)).join(''); $('fSeed').value = this.set.seed;
+    $('fSize').innerHTML = Object.entries(SIZES).map(([k, s]) => opt(k, s.name, this.set.size)).join(''); $('fLand').innerHTML = opt('random', 'Any', this.set.land) + Object.entries(LANDS).map(([k, l]) => opt(k, l.name, this.set.land)).join(''); $('fClime').innerHTML = opt('random', 'Any', this.set.clime) + Object.entries(CLIMES).map(([k, n]) => opt(k, n, this.set.clime)).join(''); $('fSeed').value = this.set.seed;
     this.lobby(); this.diorama();
   },
   /* the setup panel in its three forms: against the computer, the list of online games, and a table with seats */
@@ -39,27 +41,33 @@ const Game = {
       $('fCode').disabled = $('bCode').disabled = wait;
       go.textContent = 'Host a game'; go.disabled = !ok || wait; $('ground').disabled = false; return;
     }
-    const rows = view === 'solo' ? [{ k: 'you' }, ...this.set.foes.map(f => f ? { k: 'ai', l: f } : { k: 'shut' })] : L.seats;
+    const rows = view === 'solo' ? [{ k: 'you' }, ...this.set.foes.map(f => f ? { k: 'ai', l: f } : { k: 'shut' })] : L.seats, cols = view === 'solo' ? this.set.cols : L.cols;
     $('sides').innerHTML = '<legend>Who is fighting</legend>' + rows.map((s, i) => {
-      let c; const val = s.k === 'ai' ? s.l : s.k;
+      let c; const val = s.k === 'ai' ? s.l : s.k, P = this.palette[cols[i]], own = view === 'solo' || (s.k === 'p' ? s.p === me : host), open = own && this.dye === i;
       if (s.k === 'you') c = '<span>You</span>'; else if (s.k === 'p') c = `<span class="who"><span>${esc(s.n)}${s.p === me ? ' (you)' : s.away ? ', not back yet' : ''}</span>${host && i ? `<button type="button" class="kick" data-i="${i}" aria-label="Remove ${esc(s.n)}">Remove</button>` : ''}</span>`;
-      else if (view === 'solo' || host) c = `<select data-i="${i}" aria-label="${this.palette[i].name}">${view === 'room' ? opt('open', 'Open for a player', val) : ''}${opt('shut', 'Empty', val)}${levels(val)}</select>`; else c = `<span>${s.k === 'ai' ? LEVELS[s.l].name : s.k === 'open' ? 'Waiting for a player' : 'Empty'}</span>`;
-      return `<div class="side${s.k === 'shut' || s.k === 'open' ? ' off' : ''}" style="--c:${this.palette[i].color}"><b>${this.palette[i].name}</b>${c}</div>`;
+      else if (view === 'solo' || host) c = `<select data-i="${i}" aria-label="${P.name}">${view === 'room' ? opt('open', 'Open for a player', val) : ''}${opt('shut', 'Empty', val)}${levels(val)}</select>`; else c = `<span>${s.k === 'ai' ? LEVELS[s.l].name : s.k === 'open' ? 'Waiting for a player' : 'Empty'}</span>`;
+      const dyes = open ? `<div class="dyes" role="group" aria-label="Colour">${this.palette.map((q, k) => { const by = cols.indexOf(k), lock = by >= 0 && by !== i && rows[by].k === 'p'; return `<button type="button" data-row="${i}" data-dye="${k}" style="--c:${q.color}" aria-pressed="${k === cols[i]}" title="${q.key}${lock ? ', taken by ' + esc(rows[by].n) : ''}" aria-label="${q.key}"${lock ? ' disabled' : ''}></button>`; }).join('')}</div>` : '';
+      return `<div class="side${s.k === 'shut' || s.k === 'open' ? ' off' : ''}" style="--c:${P.color}">${own ? `<button type="button" class="dye" data-row="${i}" aria-expanded="${open}" title="Change colour" aria-label="Colour: ${P.key}. Change it"></button>` : '<i class="dye"></i>'}<b>${P.name}</b>${c}${dyes}</div>`;
     }).join('');
     if (view === 'room' && Net.site) { $('code').textContent = Net.spell(Net.code); $('bLink').hidden = !Net.link(); $('bCopy').hidden = !!Net.link(); $('nameRow').hidden = host; $('listRow').hidden = !host; $('cList').checked = Net.listed; }
-    if (view === 'room') { $('fSize').value = L.size; $('fLand').value = L.land; if (document.activeElement !== $('fSeed')) $('fSeed').value = L.seed; const p = L.seats.find(s => s.k === 'p'), n = L.seats.filter(s => s.k === 'p').length; go.disabled = !host || !Net.ready(); go.textContent = host ? Net.ready() ? 'Start the battle' : n < 2 ? 'Waiting for a player' : 'Waiting for everyone' : `Waiting for ${p ? p.n : 'the host'}`; $('ground').disabled = !host; }
-    else { $('fSize').value = this.set.size; $('fLand').value = this.set.land; go.textContent = 'Start the battle'; go.disabled = false; $('ground').disabled = false; }
-    this.refresh(rows, view === 'room' ? L : this.set);
+    if (view === 'room') { $('fSize').value = L.size; $('fLand').value = L.land; $('fClime').value = L.clime; if (document.activeElement !== $('fSeed')) $('fSeed').value = L.seed; const p = L.seats.find(s => s.k === 'p'), n = L.seats.filter(s => s.k === 'p').length; go.disabled = !host || !Net.ready(); go.textContent = host ? Net.ready() ? 'Start the battle' : n < 2 ? 'Waiting for a player' : 'Waiting for everyone' : `Waiting for ${p ? p.n : 'the host'}`; $('ground').disabled = !host; }
+    else { $('fSize').value = this.set.size; $('fLand').value = this.set.land; $('fClime').value = this.set.clime; go.textContent = 'Start the battle'; go.disabled = false; $('ground').disabled = false; }
+    this.refresh(rows, view === 'room' ? L : this.set, cols);
+  },
+  /* two sides never share a colour: taking one that is in use swaps the two */
+  setCol(i, c) {
+    const S = this.set.cols, mine = !this.online || (Net.L && Net.L.seats[i].p === Net.self()), j = S.indexOf(c), at = this.online ? 0 : i; this.dye = -1;
+    if (mine && j !== at) { if (j >= 0) S[j] = S[at]; S[at] = c; this.save(); } if (this.online) Net.setCol(i, c); else { this.colours(S); this.lobby(); }
   },
   setRow(i, v) {
     if (this.online) { Net.setSeat(i, v); return; } this.set.foes[i - 1] = v === 'shut' ? '' : v; if (!this.set.foes.some(Boolean)) this.set.foes[i - 1] = 'apprentice'; this.lobby();
   },
   setMap(q) { if (Net.room) Net.setMap(q); else { Object.assign(this.set, q); this.lobby(); } },
-  refresh(rows, set) {
-    this.save(); const ids = rows.map((s, i) => s.k === 'shut' || s.k === 'open' ? -1 : i).filter(i => i >= 0); if (ids.length < 2) ids.push(1); const n = ids.length, key = [set.seed, set.size, set.land, ids].join('|'); if (key === this.mapKey) return; this.mapKey = key;
-    const m = this.map = generateMap(set.seed || 'Cinderhall', set.size, set.land, n), c = document.createElement('canvas'); c.width = c.height = m.N; const g = c.getContext('2d'), im = g.createImageData(m.N, m.N); paintMap(m, im); g.putImageData(im, 0, 0);
-    const p = $('preview').getContext('2d'), k = 140 / m.N; p.drawImage(c, 0, 0, 140, 140); m.starts.forEach((s, i) => { p.fillStyle = '#0c0a08'; p.beginPath(); p.arc(s.x * k, s.y * k, 7.5, 0, TAU); p.fill(); p.fillStyle = this.palette[ids[i]].ui; p.beginPath(); p.arc(s.x * k, s.y * k, 5.5, 0, TAU); p.fill(); });
-    $('surveyNote').innerHTML = `<strong>${LANDS[m.land].name}</strong>${LANDS[m.land].note} ${n} players, ${n === 2 ? 'one against one' : 'every charter for itself'}.`;
+  refresh(rows, set, cols) {
+    this.save(); const ids = rows.map((s, i) => s.k === 'shut' || s.k === 'open' ? -1 : i).filter(i => i >= 0); if (ids.length < 2) ids.push(1); const n = ids.length, key = [set.seed, set.size, set.land, set.clime, ids, cols].join('|'); if (key === this.mapKey) return; this.mapKey = key;
+    const m = this.map = generateMap(set.seed || 'Cinderhall', set.size, set.land, n, set.clime), c = document.createElement('canvas'); c.width = c.height = m.N; const g = c.getContext('2d'), im = g.createImageData(m.N, m.N); paintMap(m, im); g.putImageData(im, 0, 0);
+    const p = $('preview').getContext('2d'), k = 140 / m.N; p.drawImage(c, 0, 0, 140, 140); m.starts.forEach((s, i) => { p.fillStyle = '#0c0a08'; p.beginPath(); p.arc(s.x * k, s.y * k, 7.5, 0, TAU); p.fill(); p.fillStyle = this.palette[cols[ids[i]]].ui; p.beginPath(); p.arc(s.x * k, s.y * k, 5.5, 0, TAU); p.fill(); });
+    $('surveyNote').innerHTML = `<strong>${LANDS[m.land].name}, ${CLIMES[m.clime].toLowerCase()}</strong>${LANDS[m.land].note} ${n} players, ${n === 2 ? 'one against one' : 'every charter for itself'}.`;
   },
   diorama() { // a small working base behind the menu
     const m = generateMap('Cinderhall works', 'small', 'river', 2); m.clime = 'moor'; const s = m.starts[0]; newWorld(m, { demo: true }); R.human = 0; R.loadMap(m);
@@ -73,9 +81,9 @@ const Game = {
     const d = this.demo; d.t += dt; const wide = innerWidth > 860, w = performance.now() * .00012; R.cam.tx = d.x + (wide ? 2.6 : 0) + Math.sin(w) * 1.4; R.cam.tz = d.z - .5 + (wide ? 0 : 3) + Math.cos(w * .8) * .7; if (d.t > 7) { d.t = 0; const a = Math.random() * TAU; orderMove(d.men.filter(() => Math.random() < .6), d.x + Math.sin(a) * 3, d.z + Math.cos(a) * 1.6 + .6); }
   },
   bind() {
-    $('setup').onsubmit = e => { e.preventDefault(); if ($('bGo').disabled) return; if (!this.online) this.begin(); else { Sound.start(); if (Net.room) Net.launch(); else Net.open(); } }; $('fSize').onchange = e => this.setMap({ size: e.target.value }); $('fLand').onchange = e => this.setMap({ land: e.target.value });
+    $('setup').onsubmit = e => { e.preventDefault(); if ($('bGo').disabled) return; if (!this.online) this.begin(); else { Sound.start(); if (Net.room) Net.launch(); else Net.open(); } }; $('fSize').onchange = e => this.setMap({ size: e.target.value }); $('fLand').onchange = e => this.setMap({ land: e.target.value }); $('fClime').onchange = e => this.setMap({ clime: e.target.value });
     $('fSeed').onchange = e => this.setMap({ seed: e.target.value = e.target.value.trim() || newName() }); $('bRoll').onclick = () => { $('fSeed').blur(); this.setMap({ seed: $('fSeed').value = newName() }); Sound.ui('click'); };
-    $('sides').onchange = e => { if (e.target.dataset.i) this.setRow(+e.target.dataset.i, e.target.value); }; $('sides').onclick = e => { if (e.target.className === 'kick') Net.setSeat(+e.target.dataset.i, 'open'); };
+    $('sides').onchange = e => { if (e.target.dataset.i) this.setRow(+e.target.dataset.i, e.target.value); }; $('sides').onclick = e => { const q = e.target.dataset; if (e.target.className === 'kick') Net.setSeat(+q.i, 'open'); else if (q.dye) { this.setCol(+q.row, +q.dye); Sound.ui('click'); } else if (q.row) { this.dye = this.dye === +q.row ? -1 : +q.row; this.lobby(); const b = $('sides').querySelector(`button.dye[data-row="${q.row}"]`); if (b) b.focus(); } };
     $('mSolo').onclick = () => { this.online = false; this.lobby(); Sound.ui('click'); }; $('mNet').onclick = () => { this.online = true; Net.note = ''; this.lobby(); Net.connect(); Sound.ui('click'); };
     $('fName').value = Net.name; $('fName').onchange = e => { Net.rename(e.target.value); e.target.value = Net.name; this.save(); }; $('games').onclick = e => { const g = e.target.dataset.g !== undefined && Net.games()[+e.target.dataset.g]; if (g) { Sound.start(); Net.join(g); } }; $('bLeave').onclick = () => { Net.leave(); this.lobby(); };
     const enter = () => { Sound.start(); Net.joinCode($('fCode').value); }; $('bCode').onclick = enter; $('fCode').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); enter(); } }; $('cList').onchange = e => Net.list(e.target.checked);
@@ -93,14 +101,13 @@ const Game = {
   pause() { if (!this.playing || $('stop').open || $('end').open) return; UI.paused = true; $('stop').showModal(); },
 
   /* ---------- match ---------- */
-  begin() { this.start({ me: 0, seats: [{ row: 0 }, ...this.set.foes.map((f, i) => ({ row: i + 1, ai: f })).filter(s => s.ai)], seed: this.set.seed, size: this.set.size, land: this.set.land }); },
-  start({ me, seats, seed, size, land, net }) {
+  begin() { this.start({ me: 0, seats: [{ col: this.set.cols[0] }, ...this.set.foes.map((f, i) => ({ col: this.set.cols[i + 1], ai: f })).filter(s => s.ai)], seed: this.set.seed, size: this.set.size, land: this.set.land, clime: this.set.clime }); },
+  start({ me, seats, seed, size, land, clime, net }) {
     Sound.start(); this.net = !!net; this.seats = seats; ME = me; document.body.classList.toggle('net', this.net);
-    // seats are packed, so team colours follow the menu rows
-    this.colours(seats.map(s => s.row));
-    const m = generateMap(seed, size, land, seats.length); setupMatch(m, { human: net ? -1 : me }); seats.forEach((s, i) => { if (s.ai) W.ais.push(new Commander(i, s.ai)); });
-    R.human = me; if (this.art !== seats[me].row) { this.art = seats[me].row; UI.setArt(R.portraits()); } R.loadMap(m); document.body.classList.remove('menu'); const s = m.starts[me]; Object.assign(R.cam, { x: s.x, tx: s.x, z: s.y + 1, tz: s.y + 1, dist: 44, td: 27 });
-    UI.reset(); this.acc = 0; this.playing = true; UI.paused = false; UI.say('Build a Resource Refinery next to the coal', 'good'); UI.say(`${m.seed}, ${LANDS[m.land].name.toLowerCase()}`); Sound.ui('telegraph', 1); $('over').focus({ preventScroll: true });
+    this.colours(seats.map(s => s.col));
+    const m = generateMap(seed, size, land, seats.length, clime); setupMatch(m, { human: net ? -1 : me }); seats.forEach((s, i) => { if (s.ai) W.ais.push(new Commander(i, s.ai)); });
+    R.human = me; if (this.art !== seats[me].col) { this.art = seats[me].col; UI.setArt(R.portraits()); } R.loadMap(m); document.body.classList.remove('menu'); const s = m.starts[me]; Object.assign(R.cam, { x: s.x, tx: s.x, z: s.y + 1, tz: s.y + 1, dist: 44, td: 27 });
+    UI.reset(); this.acc = 0; this.playing = true; UI.paused = false; UI.say('Build a Resource Refinery next to the coal', 'good'); UI.say(`${m.seed}: ${LANDS[m.land].name.toLowerCase()}, ${CLIMES[m.clime].toLowerCase()}`); Sound.ui('telegraph', 1); $('over').focus({ preventScroll: true });
   },
   finish(o) {
     if (!this.playing) return; const win = o.winner === ME, mine = W.teams[ME].out; this.after = this.net && Net.room ? 'table' : 'menu'; UI.paused = true; UI.setMode(null); $('endTitle').textContent = win ? 'Victory' : this.net && W.reveal ? 'Battle over' : 'Defeat'; $('endText').textContent = win ? `Every rival works lies in ruins after ${fmtTime(o.time)}.` : this.net && o.winner >= 0 ? `${this.who(o.winner)} held the field after ${fmtTime(o.time)}.` : `Your last building fell after ${fmtTime(W.teams[ME].outAt || o.time)}.`; Sound.ui(win ? 'win' : 'lose', .8);

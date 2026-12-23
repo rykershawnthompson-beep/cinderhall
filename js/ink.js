@@ -19,18 +19,20 @@ const LOOP = {
   barracks(set, f) { set(1, 0, 2.0 + Math.sin(f * TAU) * .34); },
   factory(set, f, door) { set(1, 0, 0, 0, 0, 0, Math.sin(f * TAU) * .5); set(2, 0, 0, 0, 0, door * .92, 0); set(3, 0, 0, f * TAU / 5); set(4, 0, 0, -f * TAU / 5 + .2); },
   pithead(set, f) { set(1, f * TAU / 5); },
+  crane(set, f) { const s = Math.sin(f * TAU); set(1, 0, .5 + s * .62); set(2, Math.cos(f * TAU) * .07, 0, 0, 0, Math.sin(f * TAU * 2) * .16, Math.cos(f * TAU) * .22); set(3, 0, 0, s * 1.6); },
 };
 const ART = {
-  swordsman: { dirs: 16, pitch: .76, scale: 1.2, frames: () => [...walkCycle(8, WALK.infantry), ent(), ...[1, .72, .42, .16].map(r => ent({ recoil: r, tgt: 1 })), ent({ charging: 99, sp: 3, walk: .25 })] },
-  rifleman: { dirs: 16, pitch: .76, scale: 1.2, frames: () => [...walkCycle(8, WALK.infantry), ent(), ent({ tgt: 1 }), ent({ tgt: 1, recoil: .95 }), ent({ tgt: 1, recoil: .45 })] },
-  trooper: { dirs: 16, pitch: .76, scale: 1.18, frames: () => [...walkCycle(8, WALK.infantry), ent(), ent({ tgt: 1 }), ent({ tgt: 1, recoil: .95 }), ent({ tgt: 1, recoil: .45 })] },
+  swordsman: { foot: 1, dirs: 16, pitch: .76, scale: 1.2, frames: () => [...walkCycle(8, WALK.infantry), ent(), ...[1, .72, .42, .16].map(r => ent({ recoil: r, tgt: 1 })), ent({ charging: 99, sp: 3, walk: .25 })] },
+  rifleman: { foot: 1, dirs: 16, pitch: .76, scale: 1.2, frames: () => [...walkCycle(8, WALK.infantry), ent(), ent({ tgt: 1 }), ent({ tgt: 1, recoil: .95 }), ent({ tgt: 1, recoil: .45 })] },
+  trooper: { foot: 1, dirs: 16, pitch: .76, scale: 1.18, frames: () => [...walkCycle(8, WALK.infantry), ent(), ent({ tgt: 1 }), ent({ tgt: 1, recoil: .95 }), ent({ tgt: 1, recoil: .45 })] },
   bike: { dirs: 24, scale: 1.12, frames: () => [ent({ sp: 3 }), ent({ walk: .12, sp: 3 })] },
   tank: { dirs: 32, scale: 1.08, base: [0, 1], top: [2, 3], pivot: [0, .57, .08], frames: () => [ent({ sp: 1 }), ent({ walk: .1, sp: 1 })], tops: () => [ent()] },
   mech: { dirs: 24, topDirs: 32, scale: 1.05, base: [0, 2, 3, 4, 5], top: [1, 6, 7], pivot: [0, 1.23, 0], frames: () => [...walkCycle(8, WALK.mech, { sp: 1 }), ent()], tops: () => [ent(), ent({ recoil: 1, shotN: 1 }), ent({ recoil: 1, shotN: 2 })] },
   collector: { dirs: 24, scale: 1.05, frames: () => [0, 240, 500].map(c => ent({ cargo: c })) },
   gatling: { bld: 1, dirs: 1, topDirs: 32, base: [0], top: [1, 2], pivot: [0, .66, 0], frames: () => [ent()], tops: () => [ent(), ent({ spin: .5 })] },
   bombard: { bld: 1, dirs: 1, topDirs: 32, base: [0], top: [1, 2], pivot: [0, .92, 0], frames: () => [ent()], tops: () => [ent(), ent({ recoil: 1 })] },
-  hq: { bld: 1, dirs: 1, loop: 8 }, refinery: { bld: 1, dirs: 4, loop: 8 }, barracks: { bld: 1, dirs: 1, loop: 6 }, factory: { bld: 1, dirs: 1, loop: 4, doors: [0, .5, 1] }, pithead: { bld: 1, dirs: 1, loop: 4 },
+  hq: { bld: 1, dirs: 1, loop: 8 }, refinery: { bld: 1, dirs: 4, loop: 8 }, barracks: { bld: 1, dirs: 1, loop: 6 }, factory: { bld: 1, dirs: 1, loop: 4, doors: [0, .5, 1] }, pithead: { bld: 1, dirs: 1, loop: 4 }, crane: { bld: 1, dirs: 1, loop: 14 },
+  airship: { dirs: 16, scale: 1.35, frames: () => [ent()] },
 };
 
 const PLATE_V = `precision highp float;
@@ -142,11 +144,13 @@ const Ink = {
       const F = a.frames(); S.base = dirs(a.dirs, h => F.map(e => this.job({ ...o, pose, e: { ...e, _th: h }, h: a.bld ? 0 : h, only: a.base })));
       S.sh = dirs(a.bld ? 1 : a.dirs, h => this.job({ ...o, pitch: VIEW.pitch, pose, e: { ...F[Math.min(8, F.length - 1)], _th: h }, h: a.bld ? 0 : h, shadow: 1, px: P * .5 }));
       if (a.top) { const T_ = a.tops(); S.top = dirs(S.topDirs, h => T_.map(e => this.job({ ...o, pose, e: { ...e, _th: h }, h: a.bld ? 0 : h, only: a.top, pivot: a.pivot }))); }
-      if (!a.bld && !a.top && t !== 'bike' && t !== 'collector') S.dead = dirs(a.dirs, h => this.job({ ...o, pitch: VIEW.pitch, pose, e: ent({ walk: .12, sp: 1.2 }), h, tilt: -1.45 }));
+      if (a.foot) S.dead = dirs(a.dirs, h => this.job({ ...o, pitch: VIEW.pitch, pose, e: ent({ walk: .12, sp: 1.2 }), h, tilt: -1.45 }));
     }
     const still = (key, list, scale = 1) => { SPR[key] = list.map((m, i) => { const set = this.set(key + i, { parts: [part(m)] }); return { c: this.job({ set, scale }), sh: this.job({ set, scale, shadow: 1, px: P * .5 }) }; }); };
     still('conifer', [conifer(1), conifer(2), conifer(3), conifer(4)]); still('oak', [oak(1), oak(2), oak(3), oak(4)]); still('snag', [snag(1), snag(2), snag(3)]);
     still('crag', [1, 2, 3, 4, 5, 6].map(i => crag(i, 1))); still('stone', [1, 2, 3, 4].map(i => crag(i + 20, 0))); still('coal', [coalHeap(1), coalHeap(2), coalHeap(3)]); still('junk', junk());
+    still('char', [1, 2, 3, 4, 5].map(charred)); still('stump', [1, 2, 3, 4].map(stump)); still('log', [1, 2, 3].map(log)); still('ruin', ruin()); still('chute', [chute()]);
+    still('snowfir', [1, 2, 3, 4].map(snowFir)); still('snowsnag', [1, 2].map(i => snowed(snag(i), .5))); still('snowcrag', [1, 2, 3, 4, 5, 6].map(i => snowed(crag(i, 1), .2, .5))); still('snowstone', [1, 2, 3, 4].map(i => snowed(crag(i + 20, 0), .16, .1)));
     SPR.shell = { dirs: 16, base: dirs(16, h => [this.job({ set: this.set('shell', { parts: [part(G().cyl('brass', .03, .085, .26, 0, 0, 0, PI / 2).cyl('iron', .085, .085, .14, 0, 0, -.16, PI / 2))] }), h, scale: 1.2 })]) };
     SPR.chunk = { dirs: 8, base: dirs(8, h => [this.job({ set: this.set('chunk', { parts: [part(chunk())] }), h, tilt: h })]) };
   },

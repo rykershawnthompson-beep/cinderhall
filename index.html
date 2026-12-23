@@ -8,11 +8,11 @@
 <meta property="og:title" content="Cinderhall">
 <meta property="og:description" content="A free steampunk strategy game in your browser. Build a base, mine coal, raise an army of steam tanks and mechs, and fight the computer or up to three friends online. No account, no download.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg stroke='%230c0a08' stroke-width='2' fill='%23e0a53a'%3E%3Cpath d='M13 1h6l1 4 4-2 4 4-2 4 5 2v6l-5 1 2 4-4 4-4-2-1 5h-6l-1-5-4 2-4-4 2-4-5-1v-6l5-2-2-4 4-4 4 2z'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23162029'/%3E%3C/g%3E%3C/svg%3E">
-<script>window.BUILD = '8aeeaa64'</script>
+<script>window.BUILD = 'c7cc8abb'</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700;800&family=Holtwood+One+SC&display=swap">
-<link rel="stylesheet" href="style.css?v=8aeeaa64">
+<link rel="stylesheet" href="style.css?v=c7cc8abb">
 </head>
 <body class="menu">
 
@@ -27,6 +27,10 @@
       <ul id="roster"></ul>
     </div>
     <ol id="wire" aria-live="polite"></ol>
+    <section id="calls" aria-label="Stratagems">
+      <div id="cp" title="Command points. Fighting earns them, and building earns a few"><b id="cpNum">0</b><span>Command points<i id="cpBar"></i></span></div>
+      <div id="callBtns"></div>
+    </section>
     <p id="hint" hidden></p>
     <p id="lag" role="status" hidden></p>
     <section id="sel" hidden></section>
@@ -40,7 +44,9 @@
       <button role="tab" data-tab="works" aria-selected="true">Works<kbd>E</kbd></button>
       <button role="tab" data-tab="infantry">Infantry<kbd>R</kbd></button>
       <button role="tab" data-tab="vehicles">Vehicles<kbd>T</kbd></button>
+      <button role="tab" data-tab="coal">Coal<kbd>L</kbd></button>
     </div>
+    <div id="crew" role="group" aria-label="Which building makes it" hidden></div>
     <div id="cards"></div>
     <div id="tools">
       <button id="bRepair" title="Repair a building (Y)">Repair<kbd>Y</kbd></button>
@@ -72,6 +78,7 @@
       <div id="opts">
         <label for="fSize">Size</label><select id="fSize"></select>
         <label for="fLand">Terrain</label><select id="fLand"></select>
+        <label for="fClime">Scenery</label><select id="fClime"></select>
         <label for="fSeed">Map name</label><span class="pair"><input id="fSeed" maxlength="24" autocomplete="off" spellcheck="false"><button type="button" id="bRoll">New map</button></span>
       </div>
     </fieldset>
@@ -82,7 +89,7 @@
 <dialog id="how">
   <h2>Controls</h2>
   <div id="keys"></div>
-  <p>Start with a Resource Refinery, then an Infantry Barracks and a Vehicle Factory. Select a barracks or factory and right-click the ground to set where new units gather.</p>
+  <p>Start with a Resource Refinery, then an Infantry Barracks and a Vehicle Factory. Every barracks and factory has its own queue, so two of them make twice as many units: pick one under the tabs, or click it on the field. Refineries build more Coal Collectors, and each Construction Crane puts up one more building at a time. Select a barracks or factory and right-click the ground to set where new units gather.</p>
   <button id="bHowClose">Close</button>
 </dialog>
 
@@ -111,18 +118,18 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <script>window.THREE || document.write('<script src="https://unpkg.com/three@0.149.0/build/three.min.js"><\/script>')</script>
 <script>window.THREE || (document.getElementById('boot').textContent = 'The graphics library could not be downloaded. Check your internet connection and reload.')</script>
-<script src="js/util.js?v=8aeeaa64"></script>
-<script src="js/data.js?v=8aeeaa64"></script>
-<script src="js/mapgen.js?v=8aeeaa64"></script>
-<script src="js/sim.js?v=8aeeaa64"></script>
-<script src="js/ai.js?v=8aeeaa64"></script>
-<script src="js/audio.js?v=8aeeaa64"></script>
-<script src="js/models.js?v=8aeeaa64"></script>
-<script src="js/ink.js?v=8aeeaa64"></script>
-<script src="js/render.js?v=8aeeaa64"></script>
-<script src="js/ui.js?v=8aeeaa64"></script>
-<script src="js/net.js?v=8aeeaa64"></script>
-<script src="js/open.js?v=8aeeaa64"></script>
-<script src="js/main.js?v=8aeeaa64"></script>
+<script src="js/util.js?v=c7cc8abb"></script>
+<script src="js/data.js?v=c7cc8abb"></script>
+<script src="js/mapgen.js?v=c7cc8abb"></script>
+<script src="js/sim.js?v=c7cc8abb"></script>
+<script src="js/ai.js?v=c7cc8abb"></script>
+<script src="js/audio.js?v=c7cc8abb"></script>
+<script src="js/models.js?v=c7cc8abb"></script>
+<script src="js/ink.js?v=c7cc8abb"></script>
+<script src="js/render.js?v=c7cc8abb"></script>
+<script src="js/ui.js?v=c7cc8abb"></script>
+<script src="js/net.js?v=c7cc8abb"></script>
+<script src="js/open.js?v=c7cc8abb"></script>
+<script src="js/main.js?v=c7cc8abb"></script>
 </body>
 </html>

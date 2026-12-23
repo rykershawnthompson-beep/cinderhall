@@ -44,6 +44,8 @@ const Sound = {
       case 'dig': this.burst(v, .1, 900 * r, 300, 2.5, 'bandpass', p); break;
       case 'coin': this.ring(v * .3, 1700 * r, .12); break;
       case 'crack': this.burst(v, .22, 1700 * r, 260, 2.4, 'bandpass', p); break;
+      case 'engine': this.tone(v * .35, 2.4, 62 * r, 74 * r, 'sawtooth', 0, .7, this.low()); this.tone(v * .3, 2.4, 124 * r, 146 * r, 'triangle', 0, .7); this.burst(v * .25, 2.2, 300, 240, 3, 'bandpass', p, 0, .8); break;
+      case 'whistle': for (let i = 0; i < 3; i++) this.tone(v * .16, .7, 1500 - i * 160, 420 - i * 40, 'sine', i * .13, .05); break;
       case 'fall': this.burst(v * .7, .16, 420 * r, 110, .8, 'lowpass', p); break;
       case 'place': this.tone(v * .8, .3, 88, 32); this.burst(v * .7, .45, 700, 90, .7, 'lowpass', p); this.ring(v * .2, 420, .6, .08); break;
       case 'clank': this.ring(v * .35, 520 * r, .5); this.ring(v * .25, 760 * r, .4, .09); this.burst(v * .4, .5, 4200, 2200, .5, 'highpass', p, .12); break;
