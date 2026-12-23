@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cinderhall steampunk RTS</title>
+<meta name="description" content="A free steampunk strategy game in your browser. Build a base, mine coal, raise an army of steam tanks and mechs, and fight the computer or up to three friends online. No account, no download.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Cinderhall">
+<meta property="og:description" content="A free steampunk strategy game in your browser. Build a base, mine coal, raise an army of steam tanks and mechs, and fight the computer or up to three friends online. No account, no download.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg stroke='%230c0a08' stroke-width='2' fill='%23e0a53a'%3E%3Cpath d='M13 1h6l1 4 4-2 4 4-2 4 5 2v6l-5 1 2 4-4 4-4-2-1 5h-6l-1-5-4 2-4-4 2-4-5-1v-6l5-2-2-4 4-4 4 2z'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23162029'/%3E%3C/g%3E%3C/svg%3E">
+<script>window.BUILD = '8aeeaa64'</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700;800&family=Holtwood+One+SC&display=swap">
+<link rel="stylesheet" href="style.css?v=8aeeaa64">
+</head>
+<body class="menu">
+
+<main id="game">
+  <div id="view">
+    <canvas id="gl"></canvas>
+    <canvas id="over" tabindex="0" aria-label="Battlefield"></canvas>
+    <div id="vignette"></div>
+    <div id="top">
+      <button id="bPause" title="Menu (P)"><span class="solo">Pause</span><span class="net">Menu</span></button>
+      <span id="clock">0:00</span>
+      <ul id="roster"></ul>
+    </div>
+    <ol id="wire" aria-live="polite"></ol>
+    <p id="hint" hidden></p>
+    <p id="lag" role="status" hidden></p>
+    <section id="sel" hidden></section>
+    <aside id="tip" hidden></aside>
+  </div>
+
+  <aside id="bar">
+    <div id="radar"><canvas id="mini" width="256" height="256" aria-label="Minimap"></canvas></div>
+    <div id="money" title="Credits"><span>Credits</span><b id="odo" aria-live="off"></b></div>
+    <div id="tabs" role="tablist">
+      <button role="tab" data-tab="works" aria-selected="true">Works<kbd>E</kbd></button>
+      <button role="tab" data-tab="infantry">Infantry<kbd>R</kbd></button>
+      <button role="tab" data-tab="vehicles">Vehicles<kbd>T</kbd></button>
+    </div>
+    <div id="cards"></div>
+    <div id="tools">
+      <button id="bRepair" title="Repair a building (Y)">Repair<kbd>Y</kbd></button>
+      <button id="bSell" title="Sell a building for half its cost (U)">Sell<kbd>U</kbd></button>
+    </div>
+  </aside>
+</main>
+
+<section id="menu">
+  <div id="poster">
+    <h1>Cinderhall</h1>
+    <p id="lead">Coal is credits, and there is not enough to go round. Raise your works, muster your engines and pull down every rival charter on the field.</p>
+  </div>
+  <form id="setup" data-view="solo">
+    <div id="modes"><button type="button" id="mSolo" aria-pressed="true">Against the computer</button><button type="button" id="mNet" aria-pressed="false">Online</button></div>
+    <fieldset id="net"><legend>Open games</legend>
+      <ul id="games"></ul>
+      <p id="netNote"></p>
+      <div id="codeRow"><label for="fCode">Game code</label><span class="pair"><input id="fCode" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="abcd-2345"><button type="button" id="bCode">Join</button></span></div>
+    </fieldset>
+    <div id="nameRow"><label for="fName">Your name</label><input id="fName" maxlength="16" autocomplete="off" spellcheck="false"></div>
+    <fieldset id="invite"><legend>Invite</legend>
+      <p><span>Game code</span><output id="code"></output><button type="button" id="bCopy">Copy code</button><button type="button" id="bLink">Copy invite link</button></p>
+      <label class="row" id="listRow"><input type="checkbox" id="cList" checked> Show this game to everyone in the open games list</label>
+    </fieldset>
+    <fieldset id="sides"><legend>Who is fighting</legend></fieldset>
+    <fieldset id="ground"><legend>Battlefield</legend>
+      <div id="survey"><canvas id="preview" width="140" height="140"></canvas><p id="surveyNote"></p></div>
+      <div id="opts">
+        <label for="fSize">Size</label><select id="fSize"></select>
+        <label for="fLand">Terrain</label><select id="fLand"></select>
+        <label for="fSeed">Map name</label><span class="pair"><input id="fSeed" maxlength="24" autocomplete="off" spellcheck="false"><button type="button" id="bRoll">New map</button></span>
+      </div>
+    </fieldset>
+    <div id="go"><button type="submit" id="bGo">Start the battle</button><button type="button" id="bHow">Controls</button><button type="button" id="bLeave">Leave</button></div>
+  </form>
+</section>
+
+<dialog id="how">
+  <h2>Controls</h2>
+  <div id="keys"></div>
+  <p>Start with a Resource Refinery, then an Infantry Barracks and a Vehicle Factory. Select a barracks or factory and right-click the ground to set where new units gather.</p>
+  <button id="bHowClose">Close</button>
+</dialog>
+
+<dialog id="stop">
+  <h2><span class="solo">Paused</span><span class="net">Menu</span></h2>
+  <p class="net">The battle goes on while this is open.</p>
+  <div class="col">
+    <button id="bResume">Resume</button>
+    <button id="bHow2">Controls</button>
+    <label class="row"><input type="checkbox" id="cSound" checked> Sound effects</label>
+    <label class="row"><input type="checkbox" id="cMusic" checked> Music</label>
+    <label class="row solo" for="fSpeed">Game speed <select id="fSpeed"><option value=".75">Slow</option><option value="1" selected>Normal</option><option value="1.5">Fast</option><option value="2">Double</option></select></label>
+    <button id="bQuit">Leave the battle</button>
+  </div>
+</dialog>
+
+<dialog id="end">
+  <h2 id="endTitle"></h2>
+  <p id="endText"></p>
+  <div class="scroll"><table id="endTable"></table></div>
+  <div class="btns"><button id="bAgain">New battle</button><button id="bSame">Same map again</button><button id="bWatch">Keep watching</button></div>
+</dialog>
+
+<p id="boot">Lighting the boilers…</p>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>window.THREE || document.write('<script src="https://unpkg.com/three@0.149.0/build/three.min.js"><\/script>')</script>
+<script>window.THREE || (document.getElementById('boot').textContent = 'The graphics library could not be downloaded. Check your internet connection and reload.')</script>
+<script src="js/util.js?v=8aeeaa64"></script>
+<script src="js/data.js?v=8aeeaa64"></script>
+<script src="js/mapgen.js?v=8aeeaa64"></script>
+<script src="js/sim.js?v=8aeeaa64"></script>
+<script src="js/ai.js?v=8aeeaa64"></script>
+<script src="js/audio.js?v=8aeeaa64"></script>
+<script src="js/models.js?v=8aeeaa64"></script>
+<script src="js/ink.js?v=8aeeaa64"></script>
+<script src="js/render.js?v=8aeeaa64"></script>
+<script src="js/ui.js?v=8aeeaa64"></script>
+<script src="js/net.js?v=8aeeaa64"></script>
+<script src="js/open.js?v=8aeeaa64"></script>
+<script src="js/main.js?v=8aeeaa64"></script>
+</body>
+</html>
